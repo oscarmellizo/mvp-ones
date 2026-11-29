@@ -329,7 +329,7 @@ public class CollectionPhotosService {
         return new PhotosService.ListItem(
                 photo.getPhotoId(), photo.getGuestId(), photo.getCreatedAt(), photo.getUploadedAt(),
                 photo.getStatus(), signedUrl(original), ready ? signedUrl(medium) : null,
-                ready ? signedUrl(small) : null, true, photo.getOwnerName(),
+                ready ? signedUrl(small) : null, photo.isShared(), photo.getOwnerName(),
                 photo.getSharedByUserId(), photo.getSharedByName(), liked,
                 photo.getProcessingAttempts(), photo.getProcessingErrorCode(),
                 "failed".equalsIgnoreCase(photo.getStatus())
