@@ -10,14 +10,22 @@ class CollectionsController extends ChangeNotifier {
   bool _ensuredLife = false;
   bool _timeZoneSynced = false;
   bool _loading = false;
+  bool _loadingMore = false;
   Object? _error;
   List<OnesCollection> _collections = const [];
+  List<OnesCollection> _favorites = const [];
+  String? _nextToken;
+  String? _favoritesNextToken;
 
   CollectionsController(this.repository);
 
   bool get loading => _loading;
+  bool get loadingMore => _loadingMore;
   Object? get error => _error;
   List<OnesCollection> get collections => _collections;
+  List<OnesCollection> get favorites => _favorites;
+  bool get hasMore => _nextToken != null;
+  bool get hasMoreFavorites => _favoritesNextToken != null;
 
   void setIdToken(String? token, {String? userId}) {
     if (_idToken == token && _sessionUserId == userId) return;
@@ -26,6 +34,9 @@ class CollectionsController extends ChangeNotifier {
     _ensuredLife = false;
     _timeZoneSynced = false;
     _collections = const [];
+    _favorites = const [];
+    _nextToken = null;
+    _favoritesNextToken = null;
     _error = null;
     notifyListeners();
   }
@@ -48,12 +59,95 @@ class CollectionsController extends ChangeNotifier {
         await repository.ensureLife();
         _ensuredLife = true;
       }
-      _collections = await repository.list();
+      final pages = await Future.wait([
+        repository.listPage(),
+        repository.favoritesPage(),
+      ]);
+      final collectionPage = pages[0];
+      final favoritesPage = pages[1];
+      _collections = collectionPage.items;
+      _favorites = favoritesPage.items
+          .map((collection) => collection.copyWithFavorite(true))
+          .toList(growable: false);
+      _nextToken = collectionPage.nextToken;
+      _favoritesNextToken = favoritesPage.nextToken;
     } catch (error) {
       _error = error;
     } finally {
       _loading = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> loadMore() async {
+    final token = _nextToken;
+    if (_loadingMore || token == null) return;
+    _loadingMore = true;
+    notifyListeners();
+    try {
+      final page = await repository.listPage(nextToken: token);
+      final existingIds = _collections.map((item) => item.id).toSet();
+      _collections = [
+        ..._collections,
+        ...page.items.where((item) => !existingIds.contains(item.id)),
+      ];
+      _nextToken = page.nextToken;
+    } catch (error) {
+      _error = error;
+    } finally {
+      _loadingMore = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadMoreFavorites() async {
+    final token = _favoritesNextToken;
+    if (_loadingMore || token == null) return;
+    _loadingMore = true;
+    notifyListeners();
+    try {
+      final page = await repository.favoritesPage(nextToken: token);
+      final existingIds = _favorites.map((item) => item.id).toSet();
+      _favorites = [
+        ..._favorites,
+        ...page.items
+            .where((item) => !existingIds.contains(item.id))
+            .map((item) => item.copyWithFavorite(true)),
+      ];
+      _favoritesNextToken = page.nextToken;
+    } catch (error) {
+      _error = error;
+    } finally {
+      _loadingMore = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> toggleFavorite(OnesCollection collection) async {
+    final nextValue = !collection.isFavorite;
+    final previousCollections = _collections;
+    final previousFavorites = _favorites;
+    _collections = _collections
+        .map((item) =>
+            item.id == collection.id ? item.copyWithFavorite(nextValue) : item)
+        .toList(growable: false);
+    if (nextValue) {
+      _favorites = [
+        collection.copyWithFavorite(true),
+        ..._favorites.where((item) => item.id != collection.id),
+      ];
+    } else {
+      _favorites =
+          _favorites.where((item) => item.id != collection.id).toList();
+    }
+    notifyListeners();
+    try {
+      await repository.setFavorite(collection.id, nextValue);
+    } catch (_) {
+      _collections = previousCollections;
+      _favorites = previousFavorites;
+      notifyListeners();
+      rethrow;
     }
   }
 
@@ -113,12 +207,18 @@ class CollectionsController extends ChangeNotifier {
     _collections = _collections
         .where((collection) => collection.id != collectionId)
         .toList();
+    _favorites = _favorites
+        .where((collection) => collection.id != collectionId)
+        .toList();
     notifyListeners();
   }
 
   Future<void> delete(String collectionId) async {
     await repository.delete(collectionId);
     _collections = _collections
+        .where((collection) => collection.id != collectionId)
+        .toList();
+    _favorites = _favorites
         .where((collection) => collection.id != collectionId)
         .toList();
     notifyListeners();

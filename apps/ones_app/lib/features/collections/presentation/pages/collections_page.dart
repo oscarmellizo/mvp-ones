@@ -47,24 +47,57 @@ class _CollectionsPageState extends State<CollectionsPage> {
     if (mounted) context.read<CollectionsController>().refresh();
   }
 
+  Future<void> _toggleFavorite(
+    BuildContext context,
+    OnesCollection collection,
+  ) async {
+    try {
+      await context.read<CollectionsController>().toggleFavorite(collection);
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('No pudimos actualizar tus favoritas. Intenta de nuevo.'),
+        ),
+      );
+    }
+  }
+
+  void _openCollection(OnesCollection collection) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CollectionDetailPage(collection: collection),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.watch<CollectionsController>();
     final translations = context.watch<TranslationsService>();
     final language = translations.getCurrentLanguage();
     final query = _search.text.trim().toLowerCase();
-    final filtered = controller.collections.where((collection) {
+    final byId = <String, OnesCollection>{
+      for (final collection in controller.favorites)
+        collection.id: collection.copyWithFavorite(true),
+    };
+    for (final collection in controller.collections) {
+      byId.putIfAbsent(collection.id, () => collection);
+    }
+    final filtered = byId.values.where((collection) {
       if (query.isEmpty) return true;
       return collection.name.toLowerCase().contains(query) ||
           (collection.description ?? '').toLowerCase().contains(query) ||
           collection.type.label(language).toLowerCase().contains(query);
     }).toList()
       ..sort((a, b) {
-        if (a.isLifeCollection != b.isLifeCollection) {
-          return a.isLifeCollection ? -1 : 1;
-        }
         return b.updatedAt.compareTo(a.updatedAt);
       });
+    final favoriteCollections =
+        filtered.where((collection) => collection.isFavorite).toList();
+    final otherCollections =
+        filtered.where((collection) => !collection.isFavorite).toList();
 
     return ColoredBox(
       color: OnesColors.surfaceWarm,
@@ -98,7 +131,9 @@ class _CollectionsPageState extends State<CollectionsPage> {
                       ),
               ),
               const SizedBox(height: 18),
-              if (controller.loading && controller.collections.isEmpty)
+              if (controller.loading &&
+                  controller.collections.isEmpty &&
+                  controller.favorites.isEmpty)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(40),
@@ -106,7 +141,8 @@ class _CollectionsPageState extends State<CollectionsPage> {
                   ),
                 )
               else if (controller.error != null &&
-                  controller.collections.isEmpty)
+                  controller.collections.isEmpty &&
+                  controller.favorites.isEmpty)
                 OnesEmptyState(
                   icon: Icons.cloud_off_outlined,
                   title: translations.translate(
@@ -153,13 +189,14 @@ class _CollectionsPageState extends State<CollectionsPage> {
                         )
                       : null,
                 )
-              else
+              else if (query.isNotEmpty) ...[
                 ...filtered.map(
                   (collection) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: _CollectionCard(
                       collection: collection,
                       language: language,
+                      onFavorite: () => _toggleFavorite(context, collection),
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) =>
@@ -169,6 +206,101 @@ class _CollectionsPageState extends State<CollectionsPage> {
                     ),
                   ),
                 ),
+                if (controller.hasMore || controller.loadingMore)
+                  Center(
+                    child: TextButton(
+                      onPressed:
+                          controller.loadingMore ? null : controller.loadMore,
+                      child: Text(controller.loadingMore
+                          ? 'Cargando…'
+                          : 'Cargar más resultados'),
+                    ),
+                  ),
+              ] else ...[
+                if (favoriteCollections.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Text(
+                      translations.translate(
+                        'collections.favorite_hint',
+                        fallback:
+                            'Marca la estrella de una colección para tenerla siempre a mano.',
+                      ),
+                      style: const TextStyle(color: OnesColors.inkSoft),
+                    ),
+                  )
+                else ...[
+                  _SectionTitle(
+                    title: translations.translate(
+                      'collections.favorites',
+                      fallback: 'Favoritas',
+                    ),
+                    count: favoriteCollections.length,
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 238,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: favoriteCollections.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (context, index) {
+                        final collection = favoriteCollections[index];
+                        return SizedBox(
+                          width: 280,
+                          child: _CollectionCard(
+                            collection: collection,
+                            language: language,
+                            large: true,
+                            onFavorite: () =>
+                                _toggleFavorite(context, collection),
+                            onTap: () => _openCollection(collection),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                ],
+                _SectionTitle(
+                  title: translations.translate(
+                    'collections.others',
+                    fallback: 'Otras colecciones',
+                  ),
+                  count: otherCollections.length,
+                ),
+                const SizedBox(height: 10),
+                ...otherCollections.map(
+                  (collection) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _CollectionCard(
+                      collection: collection,
+                      language: language,
+                      onFavorite: () => _toggleFavorite(context, collection),
+                      onTap: () => _openCollection(collection),
+                    ),
+                  ),
+                ),
+                if (controller.hasMore || controller.loadingMore)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: OutlinedButton(
+                        onPressed:
+                            controller.loadingMore ? null : controller.loadMore,
+                        child: Text(controller.loadingMore
+                            ? translations.translate(
+                                'common.loading',
+                                fallback: 'Cargando…',
+                              )
+                            : translations.translate(
+                                'common.see_more',
+                                fallback: 'Cargar más',
+                              )),
+                      ),
+                    ),
+                  ),
+              ],
               if (controller.error != null && controller.collections.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -193,11 +325,15 @@ class _CollectionCard extends StatelessWidget {
   final OnesCollection collection;
   final String language;
   final VoidCallback onTap;
+  final VoidCallback onFavorite;
+  final bool large;
 
   const _CollectionCard({
     required this.collection,
     required this.language,
     required this.onTap,
+    required this.onFavorite,
+    this.large = false,
   });
 
   @override
@@ -209,8 +345,8 @@ class _CollectionCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 112),
-          padding: const EdgeInsets.all(16),
+          constraints: BoxConstraints(minHeight: large ? 148 : 112),
+          padding: EdgeInsets.all(large ? 18 : 14),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: OnesColors.surfaceMuted),
@@ -218,23 +354,21 @@ class _CollectionCard extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 72,
-                height: 72,
+                width: large ? 96 : 72,
+                height: large ? 96 : 72,
                 decoration: BoxDecoration(
-                  color: collection.isLifeCollection
-                      ? OnesColors.purpleMid.withValues(alpha: .12)
-                      : OnesColors.surfaceWarm,
+                  color: OnesColors.white,
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: Icon(
-                  collection.isLifeCollection
-                      ? Icons.favorite_border
-                      : collection.type == CollectionType.private
-                          ? Icons.lock_outline
-                          : Icons.collections_bookmark_outlined,
-                  color: OnesColors.purpleMid,
-                  size: 30,
-                ),
+                clipBehavior: Clip.antiAlias,
+                child: collection.coverUrl == null
+                    ? _CollectionCoverFallback(type: collection.type)
+                    : Image.network(
+                        collection.coverUrl!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            _CollectionCoverFallback(type: collection.type),
+                      ),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -253,22 +387,51 @@ class _CollectionCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 5),
-                    Text(
-                      collection.description?.isNotEmpty == true
-                          ? collection.description!
-                          : collection.type.label(language),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: OnesColors.inkSoft,
-                        fontSize: 13,
-                      ),
+                    Row(
+                      children: [
+                        Icon(
+                          collection.type == CollectionType.private
+                              ? Icons.lock_outline
+                              : _collectionTypeIcon(collection.type),
+                          size: 15,
+                          color: OnesColors.inkSoft,
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            collection.type.label(language),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: OnesColors.inkSoft,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: OnesColors.inkSoft),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    onPressed: onFavorite,
+                    tooltip: collection.isFavorite
+                        ? 'Quitar de favoritas'
+                        : 'Agregar a favoritas',
+                    icon: Icon(
+                      collection.isFavorite ? Icons.star : Icons.star_outline,
+                      color: OnesColors.purpleMid,
+                    ),
+                    constraints:
+                        const BoxConstraints.tightFor(width: 48, height: 48),
+                  ),
+                  const Icon(Icons.chevron_right, color: OnesColors.inkSoft),
+                ],
+              ),
             ],
           ),
         ),
@@ -276,3 +439,63 @@ class _CollectionCard extends StatelessWidget {
     );
   }
 }
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final int count;
+
+  const _SectionTitle({required this.title, required this.count});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                color: OnesColors.purpleDeep,
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          Text(
+            '$count',
+            style: const TextStyle(
+              color: OnesColors.inkSoft,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      );
+}
+
+class _CollectionCoverFallback extends StatelessWidget {
+  final CollectionType type;
+
+  const _CollectionCoverFallback({required this.type});
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: OnesColors.surfaceWarm,
+        child: Center(
+          child: Icon(
+            _collectionTypeIcon(type),
+            color: OnesColors.purpleMid,
+            size: 30,
+          ),
+        ),
+      );
+}
+
+IconData _collectionTypeIcon(CollectionType type) => switch (type) {
+      CollectionType.private => Icons.lock_outline,
+      CollectionType.couple => Icons.favorite_border,
+      CollectionType.family => Icons.family_restroom,
+      CollectionType.friends => Icons.groups_outlined,
+      CollectionType.pets => Icons.pets,
+      CollectionType.travel => Icons.flight_takeoff,
+      CollectionType.home => Icons.home_outlined,
+      CollectionType.projects => Icons.work_outline,
+      CollectionType.other => Icons.collections_bookmark_outlined,
+    };

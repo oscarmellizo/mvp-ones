@@ -32,6 +32,18 @@ class _Collections extends ChangeNotifier implements CollectionsController {
   List<OnesCollection> get collections => const [];
 
   @override
+  List<OnesCollection> get favorites => const [];
+
+  @override
+  bool get hasMore => false;
+
+  @override
+  bool get loadingMore => false;
+
+  @override
+  Future<void> loadMore() async {}
+
+  @override
   Future<void> refresh() async {}
 
   @override

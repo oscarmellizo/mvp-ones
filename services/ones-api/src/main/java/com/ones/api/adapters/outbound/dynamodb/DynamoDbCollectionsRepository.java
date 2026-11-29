@@ -1,8 +1,10 @@
 package com.ones.api.adapters.outbound.dynamodb;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
@@ -21,6 +23,7 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.model.BatchGetItemEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.Page;
 import software.amazon.awssdk.enhanced.dynamodb.model.ReadBatch;
 import software.amazon.awssdk.enhanced.dynamodb.model.PageIterable;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
@@ -120,6 +123,69 @@ public class DynamoDbCollectionsRepository implements CollectionsRepository {
                 .filter(item -> !Boolean.TRUE.equals(item.getDeleting()))
                 .map(DynamoDbCollectionsRepository::toDomain)
                 .toList();
+    }
+
+    @Override
+    public PageResult pageByOwnerId(String ownerId, int limit, String nextToken) {
+        if (ownerId == null || ownerId.isBlank()) return new PageResult(List.of(), null);
+        String normalizedOwnerId = ownerId.trim();
+        int pageSize = Math.min(Math.max(limit, 1), 100);
+        QueryEnhancedRequest.Builder request = QueryEnhancedRequest.builder()
+                .queryConditional(QueryConditional.keyEqualTo(
+                        Key.builder().partitionValue(normalizedOwnerId).build()))
+                .limit(pageSize)
+                .scanIndexForward(false);
+        if (nextToken != null && !nextToken.isBlank()) {
+            String[] cursor = decodeOwnerCursor(nextToken, normalizedOwnerId);
+            request.exclusiveStartKey(Map.of(
+                    "collectionId", AttributeValue.fromS(cursor[0]),
+                    "gsi1pk", AttributeValue.fromS(normalizedOwnerId),
+                    "gsi1sk", AttributeValue.fromS(cursor[1])));
+        }
+
+        Page<DynamoCollectionItem> page = table.index(OWNER_INDEX)
+                .query(request.build())
+                .iterator()
+                .next();
+        String cursor = encodeOwnerCursor(normalizedOwnerId, page.lastEvaluatedKey());
+        return new PageResult(
+                page.items().stream()
+                        .filter(item -> !Boolean.TRUE.equals(item.getDeleting()))
+                        .map(DynamoDbCollectionsRepository::toDomain)
+                        .toList(),
+                cursor);
+    }
+
+    private static String encodeOwnerCursor(String ownerId, Map<String, AttributeValue> key) {
+        if (key == null || key.isEmpty()) return null;
+        AttributeValue collectionId = key.get("collectionId");
+        AttributeValue sortKey = key.get("gsi1sk");
+        if (collectionId == null || sortKey == null) return null;
+        return String.join(".",
+                encodeCursorPart(ownerId),
+                encodeCursorPart(collectionId.s()),
+                encodeCursorPart(sortKey.s()));
+    }
+
+    private static String[] decodeOwnerCursor(String token, String expectedOwnerId) {
+        try {
+            String[] parts = token.split("\\.", -1);
+            if (parts.length != 3 || !expectedOwnerId.equals(decodeCursorPart(parts[0]))) {
+                throw new IllegalArgumentException("Collection cursor does not match owner");
+            }
+            return new String[] {decodeCursorPart(parts[1]), decodeCursorPart(parts[2])};
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid owner collection cursor", e);
+        }
+    }
+
+    private static String encodeCursorPart(String value) {
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String decodeCursorPart(String value) {
+        return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
     }
 
     @Override

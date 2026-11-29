@@ -98,6 +98,197 @@ paths:
                 $ref: '#/components/schemas/Collection'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /v1/collections/pages:
+    get:
+      operationId: listCollectionsPage
+      summary: List accessible collections with a bounded cursor
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+          description: Opaque cursor bound to the authenticated user.
+      responses:
+        '200':
+          description: Collection page including the caller's personal favorite flag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/collections/favorites:
+    get:
+      operationId: listFavoriteCollections
+      summary: List the authenticated user's favorited collections
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+          description: Opaque cursor bound to the authenticated user.
+      responses:
+        '200':
+          description: Page of the caller's accessible favorite collections.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CollectionPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/collections/{id}/favorite:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: favoriteCollection
+      summary: Favorite a collection for the authenticated user
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Favorite saved }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: unfavoriteCollection
+      summary: Remove a collection from the authenticated user's favorites
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Favorite removed }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/collections/covers/generate:
+    post:
+      operationId: generateCollectionCover
+      summary: Generate a temporary AI cover preview for a collection
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateCollectionCoverRequest' }
+      responses:
+        '200':
+          description: Temporary cover preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/GenerateEventCoverResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/collections/covers/{coverId}/accept:
+    post:
+      operationId: acceptCollectionCover
+      summary: Accept a generated collection cover
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reusable reservation for the preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AcceptEventCoverResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/collections/covers/{coverId}/cancel:
+    post:
+      operationId: cancelCollectionCover
+      summary: Cancel a generated collection cover
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: coverId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Preview canceled }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/collections/{id}/cover-url:
+    get:
+      operationId: getCollectionCoverUrl
+      summary: Get a signed collection cover URL
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Signed cover URL for an accessible collection
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PresignedUrlResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/collections/{id}/cover/uploads:presign:
+    post:
+      operationId: presignCollectionCoverUpload
+      summary: Create a presigned collection cover upload
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PresignCollectionCoverUploadRequest' }
+      responses:
+        '200':
+          description: Presigned temporary upload
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PresignEventCoverUploadResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/collections/{id}/cover:
+    put:
+      operationId: setCollectionCover
+      summary: Set a collection cover
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetCollectionCoverRequest' }
+      responses:
+        '200':
+          description: Signed URL for the new cover
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PresignedUrlResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /v1/collections/{id}:
     parameters:
       - name: id
@@ -1649,12 +1840,45 @@ components:
         description: { type: string, nullable: true, maxLength: 500 }
         type:
           type: string
-          enum: [PRIVATE, COUPLE, FAMILY, FRIENDS, PROJECTS, OTHER]
+          enum: [PRIVATE, COUPLE, FAMILY, FRIENDS, PETS, TRAVEL, HOME, PROJECTS, OTHER]
         coverKey: { type: string, nullable: true }
         purpose: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         joinEnabled: { type: boolean }
+        isFavorite:
+          type: boolean
+          description: Present on paginated list responses; scoped to the authenticated user.
+        coverUrl: { type: string, nullable: true, format: uri }
+        coverExpiresAt: { type: string, nullable: true, format: date-time }
+    CollectionPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Collection' }
+        nextToken: { type: string, nullable: true }
+    GenerateCollectionCoverRequest:
+      type: object
+      required: [name, type]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, nullable: true, maxLength: 500 }
+        type: { type: string, enum: [PRIVATE, COUPLE, FAMILY, FRIENDS, PETS, TRAVEL, HOME, PROJECTS, OTHER] }
+        size: { type: string, nullable: true }
+    PresignCollectionCoverUploadRequest:
+      type: object
+      required: [contentType]
+      properties:
+        contentType: { type: string, enum: [image/png, image/jpeg] }
+    SetCollectionCoverRequest:
+      type: object
+      required: [source]
+      properties:
+        source: { type: string, enum: [upload, reservation] }
+        uploadKey: { type: string, nullable: true }
+        reservationId: { type: string, nullable: true }
     CreateCollectionRequest:
       type: object
       required: [name, type]
@@ -1663,8 +1887,7 @@ components:
         description: { type: string, nullable: true, maxLength: 500 }
         type:
           type: string
-          enum: [PRIVATE, COUPLE, FAMILY, FRIENDS, PROJECTS, OTHER]
-        coverKey: { type: string, nullable: true }
+          enum: [PRIVATE, COUPLE, FAMILY, FRIENDS, PETS, TRAVEL, HOME, PROJECTS, OTHER]
         inviteeEmails:
           type: array
           maxItems: 50

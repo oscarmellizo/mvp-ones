@@ -11,7 +11,7 @@ public final class CollectionPolicy {
         return switch (type) {
             case PRIVATE -> 0;
             case COUPLE -> 1;
-            case FAMILY, FRIENDS, PROJECTS, OTHER -> Integer.MAX_VALUE;
+            case FAMILY, FRIENDS, PETS, TRAVEL, HOME, PROJECTS, OTHER -> Integer.MAX_VALUE;
         };
     }
 

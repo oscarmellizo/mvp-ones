@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ones.api.application.collections.CollectionService;
+import com.ones.api.application.collections.CollectionCoversService;
 import com.ones.api.application.collections.CollectionJoinRateLimitException;
 import com.ones.api.application.collections.CollectionJoinRateLimiter;
 import com.ones.api.application.invitations.email.InvitationActionTokenService;
@@ -50,6 +52,7 @@ public class CollectionsController {
     private final InvitationActionTokenService invitationTokenService;
     private final CollectionJoinRateLimiter joinRateLimiter;
     private final String appBaseUrl;
+    private CollectionCoversService collectionCoversService;
 
     public CollectionsController(
             CollectionService collectionService,
@@ -65,6 +68,11 @@ public class CollectionsController {
         this.appBaseUrl = appBaseUrl;
     }
 
+    @Autowired(required = false)
+    public void setCollectionCoversService(CollectionCoversService collectionCoversService) {
+        this.collectionCoversService = collectionCoversService;
+    }
+
     @GetMapping
     public List<CollectionResponse> list(
             Authentication authentication,
@@ -73,6 +81,52 @@ public class CollectionsController {
         return collectionService.list(authentication.getName(), limit).stream()
                 .map(CollectionsController::toResponse)
                 .toList();
+    }
+
+    @GetMapping("/pages")
+    public CollectionPageResponse listPage(
+            Authentication authentication,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit,
+            @RequestParam(required = false) String nextToken
+    ) {
+        var page = collectionService.listPage(authentication.getName(), limit, nextToken);
+        return new CollectionPageResponse(
+                page.items().stream()
+                        .map(this::toPageResponse)
+                        .toList(),
+                page.nextToken());
+    }
+
+    @GetMapping("/favorites")
+    public CollectionPageResponse favorites(
+            Authentication authentication,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int limit,
+            @RequestParam(required = false) String nextToken
+    ) {
+        var page = collectionService.favoritePage(authentication.getName(), limit, nextToken);
+        return new CollectionPageResponse(
+                page.items().stream()
+                        .map(this::toPageResponse)
+                        .toList(),
+                page.nextToken());
+    }
+
+    @PutMapping("/{id}/favorite")
+    public ResponseEntity<Void> favorite(
+            Authentication authentication,
+            @PathVariable String id
+    ) {
+        collectionService.setFavorite(authentication.getName(), id, true);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{id}/favorite")
+    public ResponseEntity<Void> unfavorite(
+            Authentication authentication,
+            @PathVariable String id
+    ) {
+        collectionService.setFavorite(authentication.getName(), id, false);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping
@@ -278,11 +332,30 @@ public class CollectionsController {
     }
 
     private static CollectionResponse toResponse(Collection collection) {
+        return toResponse(collection, false);
+    }
+
+    private static CollectionResponse toResponse(Collection collection, boolean isFavorite) {
         return new CollectionResponse(
                 collection.id(), collection.ownerId(), collection.name(), collection.description(),
                 collection.type().name(), collection.coverKey(), collection.purpose(),
                 collection.createdAt().toString(), collection.updatedAt().toString(),
-                collection.joinEnabled()
+                collection.joinEnabled(), isFavorite, null, null
+        );
+    }
+
+    private CollectionResponse toPageResponse(CollectionService.CollectionListItem item) {
+        Collection collection = item.collection();
+        var coverUrl = collectionCoversService == null
+                ? java.util.Optional.<com.ones.api.application.events.EventCoversService.PresignedUrlResult>empty()
+                : collectionCoversService.urlFor(collection);
+        return new CollectionResponse(
+                collection.id(), collection.ownerId(), collection.name(), collection.description(),
+                collection.type().name(), collection.coverKey(), collection.purpose(),
+                collection.createdAt().toString(), collection.updatedAt().toString(),
+                collection.joinEnabled(), item.favorite(),
+                coverUrl.map(com.ones.api.application.events.EventCoversService.PresignedUrlResult::url).orElse(null),
+                coverUrl.map(result -> result.expiresAt().toString()).orElse(null)
         );
     }
 
@@ -344,8 +417,13 @@ public class CollectionsController {
             String purpose,
             String createdAt,
             String updatedAt,
-            boolean joinEnabled
+            boolean joinEnabled,
+            boolean isFavorite,
+            String coverUrl,
+            String coverExpiresAt
     ) {}
+
+    public record CollectionPageResponse(List<CollectionResponse> items, String nextToken) {}
 
     public record InviteCollectionMembersRequest(List<@Email String> inviteeEmails) {}
     public record RespondToCollectionInvitationRequest(@NotBlank String token) {}

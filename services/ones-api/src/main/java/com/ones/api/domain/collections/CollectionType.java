@@ -5,6 +5,9 @@ public enum CollectionType {
     COUPLE,
     FAMILY,
     FRIENDS,
+    PETS,
+    TRAVEL,
+    HOME,
     PROJECTS,
     OTHER;
 

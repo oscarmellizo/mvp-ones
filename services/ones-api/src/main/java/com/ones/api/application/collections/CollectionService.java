@@ -3,17 +3,20 @@ package com.ones.api.application.collections;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Locale;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.ones.api.application.collections.ports.CollectionMembersRepository;
+import com.ones.api.application.collections.ports.CollectionFavoritesRepository;
 import com.ones.api.application.collections.ports.CollectionDeletionQueue;
 import com.ones.api.application.collections.ports.CollectionsRepository;
 import com.ones.api.application.invitations.email.InvitationActionTokenService;
@@ -36,6 +39,7 @@ public class CollectionService {
     private final InvitationEmailService invitationEmailService;
     private final Clock clock;
     private CollectionDeletionQueue deletionQueue;
+    private CollectionFavoritesRepository favoritesRepository;
 
     public CollectionService(
             CollectionsRepository repository,
@@ -74,7 +78,7 @@ public class CollectionService {
         Instant now = Instant.now(clock);
         Collection created = repository.save(new Collection(
                 UUID.randomUUID().toString(), ownerId, name.trim(), normalize(description),
-                collectionType, normalize(coverKey), null, now, now,
+                collectionType, null, null, now, now,
                 false, null, false, null
         ));
         if (!invitees.isEmpty()) invite(ownerId, inviterName, created.id(), invitees);
@@ -114,9 +118,156 @@ public class CollectionService {
                 .filter(collection -> !collection.deleting()).limit(pageSize).toList();
     }
 
+    public CollectionListPage listPage(String userId, int limit, String nextToken) {
+        int pageSize = Math.min(Math.max(limit, 1), 100);
+        CollectionListCursor cursor = decodeListCursor(nextToken, userId);
+
+        List<Collection> items = new ArrayList<>();
+        String nextCursor = null;
+        if ("OWNED".equals(cursor.phase())) {
+            var ownedPage = repository.pageByOwnerId(userId, pageSize, cursor.sourceToken());
+            items.addAll(ownedPage.items());
+            if (ownedPage.nextToken() != null) {
+                nextCursor = encodeListCursor(userId, "OWNED", ownedPage.nextToken());
+            } else if (items.size() >= pageSize) {
+                nextCursor = encodeListCursor(userId, "MEMBERS", null);
+            } else {
+                int remaining = pageSize - items.size();
+                var memberPage = membersRepository.pageByUser(userId, remaining, null);
+                items.addAll(loadActiveMemberCollections(userId, memberPage.items()));
+                if (memberPage.nextToken() != null) {
+                    nextCursor = encodeListCursor(userId, "MEMBERS", memberPage.nextToken());
+                }
+            }
+        } else {
+            var memberPage = membersRepository.pageByUser(
+                    userId, pageSize, cursor.sourceToken());
+            items.addAll(loadActiveMemberCollections(userId, memberPage.items()));
+            if (memberPage.nextToken() != null) {
+                nextCursor = encodeListCursor(userId, "MEMBERS", memberPage.nextToken());
+            }
+        }
+
+        return withFavoriteFlags(userId, items, nextCursor);
+    }
+
+    public CollectionListPage favoritePage(String userId, int limit, String nextToken) {
+        if (favoritesRepository == null) {
+            return new CollectionListPage(List.of(), null);
+        }
+        int pageSize = Math.min(Math.max(limit, 1), 100);
+        var favorites = favoritesRepository.pageByUser(userId, pageSize, nextToken);
+        if (favorites.collectionIds().isEmpty()) {
+            return new CollectionListPage(List.of(), favorites.nextToken());
+        }
+
+        Map<String, Collection> byId = repository.findByIds(favorites.collectionIds()).stream()
+                .collect(Collectors.toMap(Collection::id, collection -> collection));
+        List<Collection> candidates = favorites.collectionIds().stream()
+                .map(byId::get)
+                .filter(java.util.Objects::nonNull)
+                .filter(collection -> !collection.deleting())
+                .toList();
+        Set<String> activeMembershipIds = membersRepository
+                .findByCollectionAndUserIds(
+                        userId, candidates.stream().map(Collection::id).toList())
+                .stream()
+                .filter(CollectionMember::accepted)
+                .map(CollectionMember::collectionId)
+                .collect(Collectors.toSet());
+
+        List<Collection> visible = new ArrayList<>();
+        for (Collection collection : candidates) {
+            if (collection.ownerId().equals(userId) || activeMembershipIds.contains(collection.id())) {
+                visible.add(collection);
+            } else {
+                favoritesRepository.remove(userId, collection.id());
+            }
+        }
+        return withFavoriteFlags(userId, visible, favorites.nextToken());
+    }
+
+    public void setFavorite(String userId, String collectionId, boolean favorite) {
+        get(userId, collectionId);
+        if (favoritesRepository == null) {
+            throw new IllegalStateException("Collection favorites are not configured");
+        }
+        if (favorite) {
+            favoritesRepository.add(userId, collectionId);
+        } else {
+            favoritesRepository.remove(userId, collectionId);
+        }
+    }
+
+    private List<Collection> loadActiveMemberCollections(
+            String userId,
+            List<CollectionMember> memberships
+    ) {
+        List<String> ids = memberships.stream()
+                .filter(CollectionMember::accepted)
+                .map(CollectionMember::collectionId)
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) return List.of();
+        Map<String, Collection> byId = repository.findByIds(ids).stream()
+                .collect(Collectors.toMap(Collection::id, collection -> collection));
+        return ids.stream()
+                .map(byId::get)
+                .filter(java.util.Objects::nonNull)
+                .filter(collection -> !collection.deleting())
+                .filter(collection -> !collection.ownerId().equals(userId))
+                .toList();
+    }
+
+    private CollectionListPage withFavoriteFlags(
+            String userId,
+            List<Collection> collections,
+            String nextToken
+    ) {
+        List<String> ids = collections.stream().map(Collection::id).toList();
+        Set<String> favoriteIds = favoritesRepository == null
+                ? Set.of()
+                : favoritesRepository.findCollectionIds(userId, ids);
+        return new CollectionListPage(
+                collections.stream()
+                        .map(collection -> new CollectionListItem(
+                                collection, favoriteIds.contains(collection.id())))
+                        .toList(),
+                nextToken);
+    }
+
+    private static String encodeListCursor(String userId, String phase, String sourceToken) {
+        String value = String.join("\n", "v1", userId, phase, sourceToken == null ? "" : sourceToken);
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static CollectionListCursor decodeListCursor(String token, String expectedUserId) {
+        if (token == null || token.isBlank()) return new CollectionListCursor("OWNED", null);
+        try {
+            String[] parts = new String(
+                    Base64.getUrlDecoder().decode(token), StandardCharsets.UTF_8).split("\n", 4);
+            if (parts.length != 4
+                    || !"v1".equals(parts[0])
+                    || !expectedUserId.equals(parts[1])
+                    || !("OWNED".equals(parts[2]) || "MEMBERS".equals(parts[2]))) {
+                throw new IllegalArgumentException("Collection cursor does not match user");
+            }
+            return new CollectionListCursor(
+                    parts[2], parts[3].isBlank() ? null : parts[3]);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid collection list cursor", e);
+        }
+    }
+
     @Autowired(required = false)
     public void setDeletionQueue(CollectionDeletionQueue deletionQueue) {
         this.deletionQueue = deletionQueue;
+    }
+
+    @Autowired(required = false)
+    public void setFavoritesRepository(CollectionFavoritesRepository favoritesRepository) {
+        this.favoritesRepository = favoritesRepository;
     }
 
     public void delete(String requesterId, String collectionId) {
@@ -167,7 +318,18 @@ public class CollectionService {
 
     public Collection update(String requesterId, String id, String name, String description, String coverKey) {
         Collection existing = get(requesterId, id);
-        Collection updated = existing.update(name, description, normalize(coverKey), Instant.now(clock));
+        String nextCoverKey = existing.coverKey();
+        if (coverKey != null) {
+            String normalized = normalize(coverKey);
+            if (normalized == null) {
+                nextCoverKey = null;
+            } else if (normalized.equals("colecciones/" + id + "/cover/cover.png")) {
+                nextCoverKey = normalized;
+            } else {
+                throw new IllegalArgumentException("Collection cover must use its namespaced cover key");
+            }
+        }
+        Collection updated = existing.update(name, description, nextCoverKey, Instant.now(clock));
         return repository.save(updated);
     }
 
@@ -327,6 +489,9 @@ public class CollectionService {
                 .filter(CollectionMember::accepted)
                 .orElseThrow(() -> new CollectionNotFoundException(collectionId));
         membersRepository.remove(collection, member);
+        if (favoritesRepository != null) {
+            favoritesRepository.remove(requesterId, collectionId);
+        }
     }
 
     public void removeMember(String requesterId, String collectionId, String memberKey) {
@@ -340,6 +505,9 @@ public class CollectionService {
             throw new CollectionConflictException("The owner cannot remove themselves");
         }
         membersRepository.remove(collection, member);
+        if (favoritesRepository != null && member.userId() != null) {
+            favoritesRepository.remove(member.userId(), collectionId);
+        }
     }
 
     public void transferOwnership(String requesterId, String collectionId, String newOwnerId) {
@@ -414,6 +582,12 @@ public class CollectionService {
         }
         return collection;
     }
+
+    public record CollectionListPage(List<CollectionListItem> items, String nextToken) {}
+
+    public record CollectionListItem(Collection collection, boolean favorite) {}
+
+    private record CollectionListCursor(String phase, String sourceToken) {}
 
     private static String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim();

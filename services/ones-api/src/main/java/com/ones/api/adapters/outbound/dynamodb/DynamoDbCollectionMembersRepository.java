@@ -4,9 +4,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
@@ -21,9 +23,11 @@ import software.amazon.awssdk.enhanced.dynamodb.DynamoDbIndex;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
+import software.amazon.awssdk.enhanced.dynamodb.model.BatchGetItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.PageIterable;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.ReadBatch;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
 import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
 import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
@@ -37,6 +41,7 @@ import software.amazon.awssdk.services.dynamodb.model.Update;
 
 @Repository
 public class DynamoDbCollectionMembersRepository implements CollectionMembersRepository {
+    private final DynamoDbEnhancedClient enhancedClient;
     private final DynamoDbTable<DynamoCollectionMemberItem> table;
     private final DynamoDbClient dynamoDbClient;
     private final String membersTableName;
@@ -48,6 +53,7 @@ public class DynamoDbCollectionMembersRepository implements CollectionMembersRep
             @Value("${ones.dynamodb.collection-members-table-name:ones-collection-members}") String membersTableName,
             @Value("${ones.dynamodb.collections-table-name:ones-collections}") String collectionsTableName
     ) {
+        this.enhancedClient = enhancedClient;
         this.table = enhancedClient.table(membersTableName, TableSchema.fromBean(DynamoCollectionMemberItem.class));
         this.dynamoDbClient = dynamoDbClient;
         this.membersTableName = membersTableName;
@@ -397,6 +403,95 @@ public class DynamoDbCollectionMembersRepository implements CollectionMembersRep
                 .map(DynamoDbCollectionMembersRepository::toDomain)
                 .filter(CollectionMember::accepted)
                 .toList();
+    }
+
+    @Override
+    public PageResult<CollectionMember> pageByUser(String userId, int limit, String nextToken) {
+        if (userId == null || userId.isBlank()) return new PageResult<>(List.of(), null);
+        String normalizedUserId = userId.trim();
+        int pageSize = Math.min(Math.max(limit, 1), 200);
+        QueryEnhancedRequest.Builder request = QueryEnhancedRequest.builder()
+                .queryConditional(QueryConditional.keyEqualTo(
+                        Key.builder().partitionValue(normalizedUserId).build()))
+                .limit(pageSize);
+        if (nextToken != null && !nextToken.isBlank()) {
+            String[] cursor = decodeUserCursor(nextToken, normalizedUserId);
+            request.exclusiveStartKey(Map.of(
+                    "userId", AttributeValue.fromS(normalizedUserId),
+                    "collectionId", AttributeValue.fromS(cursor[0]),
+                    "memberKey", AttributeValue.fromS(cursor[1])));
+        }
+
+        var page = table.index("byUserId").query(request.build()).iterator().next();
+        String cursor = encodeUserCursor(normalizedUserId, page.lastEvaluatedKey());
+        return new PageResult<>(
+                page.items().stream()
+                        .map(DynamoDbCollectionMembersRepository::toDomain)
+                        .filter(CollectionMember::accepted)
+                        .toList(),
+                cursor);
+    }
+
+    @Override
+    public List<CollectionMember> findByCollectionAndUserIds(
+            String userId,
+            List<String> collectionIds
+    ) {
+        if (userId == null || userId.isBlank() || collectionIds == null || collectionIds.isEmpty()) {
+            return List.of();
+        }
+        Set<String> uniqueIds = new LinkedHashSet<>();
+        collectionIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .map(String::trim)
+                .forEach(uniqueIds::add);
+        if (uniqueIds.isEmpty()) return List.of();
+
+        String memberKey = "USER#" + userId.trim();
+        List<String> ids = new ArrayList<>(uniqueIds);
+        List<CollectionMember> memberships = new ArrayList<>();
+        for (int start = 0; start < ids.size(); start += 100) {
+            ReadBatch.Builder<DynamoCollectionMemberItem> batch =
+                    ReadBatch.builder(DynamoCollectionMemberItem.class)
+                            .mappedTableResource(table);
+            ids.subList(start, Math.min(start + 100, ids.size()))
+                    .forEach(collectionId -> batch.addGetItem(Key.builder()
+                            .partitionValue(collectionId)
+                            .sortValue(memberKey)
+                            .build()));
+            enhancedClient.batchGetItem(BatchGetItemEnhancedRequest.builder()
+                            .readBatches(batch.build())
+                            .build())
+                    .resultsForTable(table)
+                    .stream()
+                    .map(DynamoDbCollectionMembersRepository::toDomain)
+                    .filter(CollectionMember::accepted)
+                    .forEach(memberships::add);
+        }
+        return List.copyOf(memberships);
+    }
+
+    private static String encodeUserCursor(String userId, Map<String, AttributeValue> key) {
+        if (key == null || key.isEmpty()) return null;
+        AttributeValue collectionId = key.get("collectionId");
+        AttributeValue memberKey = key.get("memberKey");
+        if (collectionId == null || memberKey == null) return null;
+        return String.join(".",
+                encodeCursorPart(userId),
+                encodeCursorPart(collectionId.s()),
+                encodeCursorPart(memberKey.s()));
+    }
+
+    private static String[] decodeUserCursor(String token, String expectedUserId) {
+        try {
+            String[] parts = token.split("\\.", -1);
+            if (parts.length != 3 || !expectedUserId.equals(decodeCursorPart(parts[0]))) {
+                throw new IllegalArgumentException("Collection cursor does not match user");
+            }
+            return new String[] {decodeCursorPart(parts[1]), decodeCursorPart(parts[2])};
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid user collection cursor", e);
+        }
     }
 
     @Override

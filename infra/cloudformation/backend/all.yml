@@ -366,6 +366,38 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  CollectionFavoritesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-collection-favorites
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: collectionId
+          AttributeType: S
+        - AttributeName: collectionShardKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: collectionId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: byCollectionShard
+          KeySchema:
+            - AttributeName: collectionShardKey
+              KeyType: HASH
+            - AttributeName: userId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
   CollectionJoinAttemptsTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -1317,6 +1349,7 @@ Resources:
             AllowedMethods:
               - GET
               - HEAD
+              - PUT
             AllowedHeaders:
               - '*'
             ExposedHeaders:
@@ -2409,6 +2442,8 @@ Resources:
                   - !Sub ${CollectionsTable.Arn}/index/*
                   - !GetAtt CollectionMembersTable.Arn
                   - !Sub ${CollectionMembersTable.Arn}/index/*
+                  - !GetAtt CollectionFavoritesTable.Arn
+                  - !Sub ${CollectionFavoritesTable.Arn}/index/*
                   - !GetAtt CollectionJoinAttemptsTable.Arn
                   - !GetAtt UsersTable.Arn
                   - !Sub ${UsersTable.Arn}/index/*
@@ -2488,8 +2523,10 @@ Resources:
                   - s3:PutObject
                   - s3:DeleteObject
                 Resource:
-                  - !Sub ${EventsCoversTempBucket.Arn}/*
-                  - !Sub ${EventsAssetsBucket.Arn}/*
+                  - !Sub ${EventsCoversTempBucket.Arn}/tmp/events/covers/*
+                  - !Sub ${EventsCoversTempBucket.Arn}/tmp/collections/covers/*
+                  - !Sub ${EventsAssetsBucket.Arn}/events/*/cover/*
+                  - !Sub ${EventsAssetsBucket.Arn}/colecciones/*/cover/*
                   - !Sub ${AccountExportsBucket.Arn}/*
               # El ZIP de exportación se sube en multipart; si falla se aborta la subida.
               - Sid: AccountExportsMultipartAbort
@@ -2680,6 +2717,8 @@ Resources:
               Value: !Ref CollectionsTable
             - Name: ONES_COLLECTION_MEMBERS_TABLE
               Value: !Ref CollectionMembersTable
+            - Name: ONES_COLLECTION_FAVORITES_TABLE
+              Value: !Ref CollectionFavoritesTable
             - Name: ONES_COLLECTION_JOIN_ATTEMPTS_TABLE
               Value: !Ref CollectionJoinAttemptsTable
             - Name: ONES_USERS_TABLE
@@ -2984,6 +3023,26 @@ Resources:
                 Action:
                   - s3:DeleteObject
                 Resource: !Sub ${EventsPhotosBucket.Arn}/colecciones/*
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt EventsAssetsBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - colecciones/*/cover/*
+              - Effect: Allow
+                Action:
+                  - s3:DeleteObject
+                Resource: !Sub ${EventsAssetsBucket.Arn}/colecciones/*/cover/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                Resource: !Sub ${CollectionFavoritesTable.Arn}/index/byCollectionShard
+              - Effect: Allow
+                Action:
+                  - dynamodb:BatchWriteItem
+                Resource: !GetAtt CollectionFavoritesTable.Arn
               - Effect: Allow
                 Action:
                   - secretsmanager:GetSecretValue
@@ -3393,6 +3452,8 @@ Resources:
       Environment:
         Variables:
           BUCKET: !Ref EventsPhotosBucket
+          COVERS_BUCKET: !Ref EventsAssetsBucket
+          FAVORITES_TABLE: !Ref CollectionFavoritesTable
           BACKEND_BASE_URL: !Sub http://${LoadBalancer.DNSName}
           INTERNAL_SECRET_ARN: !Ref InternalBasicAuthSecret
       Code:
@@ -3404,8 +3465,10 @@ Resources:
           import urllib.request
 
           import boto3
+          from boto3.dynamodb.conditions import Key
 
           s3 = boto3.client('s3')
+          dynamodb = boto3.resource('dynamodb')
           secrets = boto3.client('secretsmanager')
 
           def _basic_auth():
@@ -3424,6 +3487,31 @@ Resources:
                   result = s3.delete_objects(Bucket=bucket, Delete={'Objects': keys, 'Quiet': True})
                   if result.get('Errors'):
                       raise RuntimeError('S3 collection object cleanup failed')
+
+          def _delete_favorites(collection_id):
+              table = dynamodb.Table(os.environ['FAVORITES_TABLE'])
+              for shard in range(16):
+                  shard_key = f"{collection_id}#{shard:02d}"
+                  exclusive_start_key = None
+                  while True:
+                      query = {
+                          'IndexName': 'byCollectionShard',
+                          'KeyConditionExpression': Key('collectionShardKey').eq(shard_key),
+                          'ProjectionExpression': 'userId, collectionId',
+                          'Limit': 100
+                      }
+                      if exclusive_start_key:
+                          query['ExclusiveStartKey'] = exclusive_start_key
+                      page = table.query(**query)
+                      with table.batch_writer() as batch:
+                          for item in page.get('Items', []):
+                              batch.delete_item(Key={
+                                  'userId': item['userId'],
+                                  'collectionId': item['collectionId']
+                              })
+                      exclusive_start_key = page.get('LastEvaluatedKey')
+                      if not exclusive_start_key:
+                          break
 
           def _finalize(collection_id):
               base = (os.environ.get('BACKEND_BASE_URL') or '').rstrip('/')
@@ -3446,6 +3534,11 @@ Resources:
                       if not collection_id:
                           raise ValueError('collectionId is required')
                       _delete_prefix(os.environ['BUCKET'], 'colecciones/' + collection_id + '/')
+                      _delete_prefix(
+                          os.environ['COVERS_BUCKET'],
+                          'colecciones/' + collection_id + '/cover/'
+                      )
+                      _delete_favorites(collection_id)
                       _finalize(collection_id)
                   except Exception:
                       failures.append({'itemIdentifier': message_id})
@@ -4430,6 +4523,8 @@ Outputs:
     Value: !Ref CollectionsTable
   CollectionMembersTableName:
     Value: !Ref CollectionMembersTable
+  CollectionFavoritesTableName:
+    Value: !Ref CollectionFavoritesTable
   CollectionJoinAttemptsTableName:
     Value: !Ref CollectionJoinAttemptsTable
   UsersTableName:

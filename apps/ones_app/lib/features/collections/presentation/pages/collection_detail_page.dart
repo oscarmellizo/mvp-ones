@@ -12,6 +12,7 @@ import '../../../tutorial/presentation/tutorial_controller.dart';
 import '../../../tutorial/presentation/tutorial_keys.dart';
 import '../../domain/collection.dart';
 import '../collections_controller.dart';
+import '../widgets/collection_cover_editor_sheet.dart';
 import '../widgets/collection_photos_tab.dart';
 
 class CollectionDetailPage extends StatefulWidget {
@@ -215,6 +216,24 @@ class _CollectionDetailPageState extends State<CollectionDetailPage> {
     }
   }
 
+  Future<void> _editCover() async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: OnesColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => CollectionCoverEditorSheet(collection: widget.collection),
+    );
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Portada actualizada.')),
+      );
+      context.read<CollectionsController>().refresh();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.watch<TranslationsService>();
@@ -235,6 +254,14 @@ class _CollectionDetailPageState extends State<CollectionDetailPage> {
             overflow: TextOverflow.ellipsis,
           ),
           actions: [
+            IconButton(
+              onPressed: _editCover,
+              tooltip: t.translate(
+                'collections.change_cover',
+                fallback: 'Cambiar portada',
+              ),
+              icon: const Icon(Icons.image_outlined),
+            ),
             IconButton(
               key: TutorialKeys.collectionHelpIcon,
               onPressed: () => TutorialController.instance.start(

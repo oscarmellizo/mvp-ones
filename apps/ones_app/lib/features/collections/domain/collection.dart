@@ -3,6 +3,9 @@ enum CollectionType {
   couple,
   family,
   friends,
+  pets,
+  travel,
+  home,
   projects,
   other;
 
@@ -23,6 +26,9 @@ enum CollectionType {
       CollectionType.couple => spanish ? 'Pareja' : 'Couple',
       CollectionType.family => spanish ? 'Familia' : 'Family',
       CollectionType.friends => spanish ? 'Amigos' : 'Friends',
+      CollectionType.pets => spanish ? 'Mascotas' : 'Pets',
+      CollectionType.travel => spanish ? 'Viajes' : 'Travel',
+      CollectionType.home => spanish ? 'Hogar' : 'Home',
       CollectionType.projects => spanish ? 'Proyectos' : 'Projects',
       CollectionType.other => spanish ? 'Otro' : 'Other',
     };
@@ -33,6 +39,9 @@ enum CollectionType {
         CollectionType.couple => 'favorite',
         CollectionType.family => 'family',
         CollectionType.friends => 'group',
+        CollectionType.pets => 'pets',
+        CollectionType.travel => 'flight',
+        CollectionType.home => 'home',
         CollectionType.projects => 'work',
         CollectionType.other => 'collections',
       };
@@ -45,10 +54,13 @@ class OnesCollection {
   final String? description;
   final CollectionType type;
   final String? coverKey;
+  final String? coverUrl;
+  final DateTime? coverExpiresAt;
   final String? purpose;
   final DateTime createdAt;
   final DateTime updatedAt;
   final bool joinEnabled;
+  final bool isFavorite;
 
   const OnesCollection({
     required this.id,
@@ -57,13 +69,32 @@ class OnesCollection {
     required this.description,
     required this.type,
     required this.coverKey,
+    this.coverUrl,
+    this.coverExpiresAt,
     required this.purpose,
     required this.createdAt,
     required this.updatedAt,
     required this.joinEnabled,
+    this.isFavorite = false,
   });
 
   bool get isLifeCollection => purpose == 'LIFE';
+
+  OnesCollection copyWithFavorite(bool value) => OnesCollection(
+        id: id,
+        ownerId: ownerId,
+        name: name,
+        description: description,
+        type: type,
+        coverKey: coverKey,
+        coverUrl: coverUrl,
+        coverExpiresAt: coverExpiresAt,
+        purpose: purpose,
+        createdAt: createdAt,
+        updatedAt: updatedAt,
+        joinEnabled: joinEnabled,
+        isFavorite: value,
+      );
 
   factory OnesCollection.fromJson(Map<String, dynamic> json) {
     return OnesCollection(
@@ -73,14 +104,38 @@ class OnesCollection {
       description: json['description'] as String?,
       type: CollectionType.fromApi(json['type']),
       coverKey: json['coverKey'] as String?,
+      coverUrl: json['coverUrl'] as String?,
+      coverExpiresAt:
+          DateTime.tryParse(json['coverExpiresAt']?.toString() ?? ''),
       purpose: json['purpose'] as String?,
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       joinEnabled: json['joinEnabled'] == true,
+      isFavorite: json['isFavorite'] == true,
     );
   }
+}
+
+class CollectionListPage {
+  final List<OnesCollection> items;
+  final String? nextToken;
+
+  const CollectionListPage({
+    required this.items,
+    required this.nextToken,
+  });
+
+  factory CollectionListPage.fromJson(Map<String, dynamic> json) =>
+      CollectionListPage(
+        items: (json['items'] as List? ?? const [])
+            .whereType<Map>()
+            .map((item) =>
+                OnesCollection.fromJson(Map<String, dynamic>.from(item)))
+            .toList(growable: false),
+        nextToken: json['nextToken'] as String?,
+      );
 }
 
 class CollectionMember {
