@@ -124,3 +124,16 @@ class CollectionCoversApiRepository {
 
   Dio _secureDio() => _dioFactory(_idToken);
 }
+
+String collectionCoverFailureMessage(Object error, String fallback) {
+  if (error is DioException) {
+    final statusCode = error.response?.statusCode;
+    if (statusCode != null) return '$fallback (HTTP $statusCode).';
+    if (error.type == DioExceptionType.connectionTimeout ||
+        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.receiveTimeout) {
+      return '$fallback Se agotó el tiempo de espera.';
+    }
+  }
+  return fallback;
+}

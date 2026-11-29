@@ -1,9 +1,15 @@
 package com.ones.api.application.collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -13,6 +19,7 @@ import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import com.ones.api.application.events.ports.ObjectStorage;
 import com.ones.api.application.events.ports.ObjectStoragePresigner;
@@ -30,7 +37,36 @@ class CollectionPhotosVisibilityTest {
     private static final Instant NOW = Instant.parse("2026-11-29T12:00:00Z");
 
     @Test
-    void onlyExplicitlySharedPhotosAreReturnedToOtherCollectionMembers() throws Exception {
+    void uploadedCollectionPhotosAreSharedAutomatically() {
+        CollectionService collections = mock(CollectionService.class);
+        PhotosRepository photos = mock(PhotosRepository.class);
+        PhotoProcessingQueue queue = mock(PhotoProcessingQueue.class);
+        PhotoLikesRepository likes = mock(PhotoLikesRepository.class);
+        ObjectStoragePresigner presigner = mock(ObjectStoragePresigner.class);
+        ObjectStorage storage = mock(ObjectStorage.class);
+        CloudFrontSignedUrlService cdn = mock(CloudFrontSignedUrlService.class);
+        when(photos.completeUpload(any(Photo.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        CollectionPhotosService service = service(
+                collections, photos, likes, queue, presigner, storage, cdn);
+
+        Photo uploaded = service.complete(
+                "owner-1",
+                "owner@example.com",
+                "Preferred Owner",
+                COLLECTION_ID,
+                "photo-1",
+                NOW,
+                "colecciones/family-1/guests/owner-1/private/photo-1.jpg");
+
+        assertTrue(uploaded.isShared());
+        assertEquals("owner-1", uploaded.getSharedByUserId());
+        assertEquals("Preferred Owner", uploaded.getSharedByName());
+        verify(queue).enqueue(any());
+    }
+
+    @Test
+    void otherCollectionMembersOnlySeeSharedPhotos() {
         CollectionService collections = mock(CollectionService.class);
         PhotosRepository photos = mock(PhotosRepository.class);
         PhotoLikesRepository likes = mock(PhotoLikesRepository.class);
@@ -70,6 +106,70 @@ class CollectionPhotosVisibilityTest {
         assertEquals(List.of("shared-1"),
                 otherMemberPage.items().stream().map(PhotosService.ListItem::photoId).toList());
         assertEquals(true, otherMemberPage.items().get(0).shared());
+    }
+
+    @Test
+    void unsharingAutoSharedPhotoWithPrivateStorageKeyDoesNotCopyObjectToItself() {
+        CollectionService collections = mock(CollectionService.class);
+        PhotosRepository photos = mock(PhotosRepository.class);
+        ObjectStorage storage = mock(ObjectStorage.class);
+        PhotoLikesRepository likes = mock(PhotoLikesRepository.class);
+        PhotoProcessingQueue queue = mock(PhotoProcessingQueue.class);
+        ObjectStoragePresigner presigner = mock(ObjectStoragePresigner.class);
+        CloudFrontSignedUrlService cdn = mock(CloudFrontSignedUrlService.class);
+        Photo photo = photo("photo-1", "owner-1", false);
+        Photo autoSharedPhoto = new Photo(
+                photo.getPhotoId(),
+                photo.getOwner(),
+                photo.getGuestId(),
+                photo.getCreatedAt(),
+                photo.getUploadedAt(),
+                photo.getStatus(),
+                photo.getS3KeyOriginal(),
+                photo.getS3KeyMedium(),
+                photo.getS3KeySmall(),
+                photo.getOwnerName(),
+                "owner-1",
+                "Preferred Owner",
+                true,
+                0,
+                null,
+                null,
+                null);
+        when(photos.findById("photo-1")).thenReturn(java.util.Optional.of(autoSharedPhoto));
+        when(photos.updateVisibility(any(Photo.class), any(Photo.class))).thenReturn(true);
+        CollectionPhotosService service =
+                service(collections, photos, likes, queue, presigner, storage, cdn);
+
+        service.unshare("owner-1", COLLECTION_ID, List.of("photo-1"));
+
+        ArgumentCaptor<Photo> updated = ArgumentCaptor.forClass(Photo.class);
+        verify(photos).updateVisibility(eq(autoSharedPhoto), updated.capture());
+        assertFalse(updated.getValue().isShared());
+        verify(storage, never()).copy(anyString(), anyString(), anyString(), anyString());
+        verify(storage, never()).delete(anyString(), anyString());
+    }
+
+    private static CollectionPhotosService service(
+            CollectionService collections,
+            PhotosRepository photos,
+            PhotoLikesRepository likes,
+            PhotoProcessingQueue queue,
+            ObjectStoragePresigner presigner,
+            ObjectStorage storage,
+            CloudFrontSignedUrlService cdn) {
+        return new CollectionPhotosService(
+                collections,
+                photos,
+                likes,
+                queue,
+                presigner,
+                storage,
+                cdn,
+                mock(ShortPhotoShareLinkService.class),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                "photos",
+                15);
     }
 
     private static Photo photo(String photoId, String ownerId, boolean shared) {

@@ -74,10 +74,12 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
         _reservationId = null;
         _localCoverBytes = null;
       });
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _coverError =
-            'No pudimos generar la portada. Puedes intentarlo de nuevo o continuar sin ella.');
+        setState(() => _coverError = collectionCoverFailureMessage(
+              error,
+              'No pudimos generar la portada. Puedes intentarlo de nuevo o continuar sin ella.',
+            ));
       }
     } finally {
       if (mounted) setState(() => _coverBusy = false);
@@ -95,10 +97,12 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
       final reservation =
           await context.read<CollectionCoversApiRepository>().accept(id);
       if (mounted) setState(() => _reservationId = reservation);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _coverError =
-            'No pudimos guardar esta portada. Vuelve a intentarlo.');
+        setState(() => _coverError = collectionCoverFailureMessage(
+              error,
+              'No pudimos guardar esta portada. Vuelve a intentarlo.',
+            ));
       }
     } finally {
       if (mounted) setState(() => _coverBusy = false);
@@ -198,10 +202,12 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
           await _applySelectedCover(collection);
           _reservationId = null;
           _localCoverBytes = null;
-        } catch (_) {
+        } catch (error) {
           if (mounted) {
-            setState(() => _coverError =
-                'La colección ya se creó, pero no pudimos guardar la portada. Reintenta o continúa sin portada.');
+            setState(() => _coverError = collectionCoverFailureMessage(
+                  error,
+                  'La colección ya se creó, pero no pudimos guardar la portada. Reintenta o continúa sin portada.',
+                ));
           }
           return;
         } finally {

@@ -44,8 +44,11 @@ class _CollectionCoverEditorSheetState
           _previewUrl = preview.previewUrl;
         });
       }
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No pudimos generar la portada.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = collectionCoverFailureMessage(
+            error, 'No pudimos generar la portada.'));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -66,8 +69,11 @@ class _CollectionCoverEditorSheetState
         reservationId: reservationId,
       );
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No pudimos guardar la portada.');
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = collectionCoverFailureMessage(
+            error, 'No pudimos guardar la portada.'));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -117,10 +123,12 @@ class _CollectionCoverEditorSheetState
         uploadKey: upload.uploadKey,
       );
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
-        setState(() => _error =
-            'No pudimos subir la portada. Puedes volver a intentarlo.');
+        setState(() => _error = collectionCoverFailureMessage(
+              error,
+              'No pudimos subir la portada. Puedes volver a intentarlo.',
+            ));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
