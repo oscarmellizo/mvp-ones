@@ -29,6 +29,27 @@ public interface CollectionMembersRepository {
     ) {
         return new PageResult<>(listByCollection(collectionId, limit), null);
     }
+
+    default PageResult<CollectionMember> pageByUser(
+            String userId,
+            int limit,
+            String nextToken
+    ) {
+        return new PageResult<>(listByUser(userId, limit), null);
+    }
+
+    default List<CollectionMember> findByCollectionAndUserIds(
+            String userId,
+            List<String> collectionIds
+    ) {
+        if (userId == null || userId.isBlank() || collectionIds == null || collectionIds.isEmpty()) {
+            return List.of();
+        }
+        return collectionIds.stream()
+                .map(id -> findByCollectionAndUser(id, "USER#" + userId).orElse(null))
+                .filter(java.util.Objects::nonNull)
+                .toList();
+    }
     List<CollectionMember> listByUser(String userId, int limit);
     void remove(Collection collection, CollectionMember member);
 

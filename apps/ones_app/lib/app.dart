@@ -50,6 +50,7 @@ import 'features/photos/presentation/photos_upload_controller.dart';
 import 'features/photos/presentation/photos_ws_controller.dart';
 import 'features/users/adapters/api/users_api_repository.dart';
 import 'features/collections/adapters/api/collections_api_repository.dart';
+import 'features/collections/adapters/api/collection_covers_api_repository.dart';
 import 'features/collections/presentation/collections_controller.dart';
 import 'features/collections/presentation/pages/collection_invitation_link_page.dart';
 import 'features/collections/presentation/pages/collection_join_link_page.dart';
@@ -185,6 +186,8 @@ class OnesApp extends StatelessWidget {
 
     final eventsRepository = EventsApiRepository(apiFactory);
     final collectionsRepository = CollectionsApiRepository(apiFactory);
+    final collectionCoversRepository =
+        CollectionCoversApiRepository(apiFactory);
     final listEvents = ListEventsUseCase(eventsRepository);
     final getEvent = GetEventUseCase(eventsRepository);
     final createEvent = CreateEventUseCase(eventsRepository);
@@ -335,6 +338,12 @@ class OnesApp extends StatelessWidget {
                 controller ?? CollectionsController(collectionsRepository);
             value.setIdToken(auth.idToken, userId: auth.user?.userId);
             return value;
+          },
+        ),
+        ProxyProvider<AuthController, CollectionCoversApiRepository>(
+          update: (_, auth, repository) {
+            collectionCoversRepository.setIdToken(auth.idToken);
+            return collectionCoversRepository;
           },
         ),
         ChangeNotifierProxyProvider<AuthController,

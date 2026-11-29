@@ -72,6 +72,45 @@ class EventCoversServiceTest {
     }
 
     @Test
+    void collectionCoversUseCollectionNamespacesForPreviewUploadAndFinalObject() throws Exception {
+        InMemoryEventsRepository events = new InMemoryEventsRepository();
+        InMemoryCoverPreviewsRepository previews = new InMemoryCoverPreviewsRepository();
+        InMemoryCoverReservationsRepository reservations = new InMemoryCoverReservationsRepository();
+        FakeAiImagesClient ai = new FakeAiImagesClient();
+        FakeSecretsProvider secrets = new FakeSecretsProvider("k");
+        InMemoryObjectStorage storage = new InMemoryObjectStorage();
+        FakePresigner presigner = new FakePresigner(new URL("https://example.com/p"));
+        Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+        EventCoversService service = new EventCoversService(
+                events, previews, reservations, ai, secrets, storage, presigner, clock,
+                "secret", "512x512", "tmp-bucket", "final-bucket", 15, 15, 30);
+
+        var preview = service.generateCollectionPreview(
+                "owner-1", "Mis mascotas", "Recuerdos", "PETS", null);
+        var savedPreview = previews.findById(preview.coverId()).orElseThrow();
+        assertEquals(true, savedPreview.tempKey().startsWith("tmp/collections/covers/owner-1/"));
+        var reservation = service.accept("owner-1", preview.coverId());
+        String aiFinalKey = service.consumeReservationAndCopyToCollection(
+                "owner-1", reservation.reservationId(), "collection-ai");
+        assertEquals("colecciones/collection-ai/cover/cover.png", aiFinalKey);
+        assertEquals(true, storage.hasObject("final-bucket", aiFinalKey));
+
+        var upload = service.presignCollectionUpload("collection-1", "image/jpeg");
+        assertEquals(true, upload.uploadKey().startsWith(
+                "tmp/collections/covers/uploads/collection-1/"));
+        storage.putPng("tmp-bucket", upload.uploadKey(), new byte[] {1, 2, 3});
+        String finalKey = service.setCollectionCoverFromUpload(
+                "collection-1", upload.uploadKey());
+
+        assertEquals("colecciones/collection-1/cover/cover.png", finalKey);
+        assertEquals(true, storage.hasObject("final-bucket", finalKey));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.setCollectionCoverFromUpload(
+                        "collection-2", upload.uploadKey()));
+    }
+
+    @Test
     void accept_createsReservationForOwner() {
         InMemoryEventsRepository events = new InMemoryEventsRepository();
         InMemoryCoverPreviewsRepository previews = new InMemoryCoverPreviewsRepository();
@@ -437,5 +476,3 @@ class EventCoversServiceTest {
     }
 
 }
-
-

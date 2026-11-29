@@ -25,6 +25,7 @@ class CollectionPolicyTest {
     void sharedTypesHaveNoProductMemberLimit() {
         for (CollectionType type : new CollectionType[] {
                 CollectionType.FAMILY, CollectionType.FRIENDS,
+                CollectionType.PETS, CollectionType.TRAVEL, CollectionType.HOME,
                 CollectionType.PROJECTS, CollectionType.OTHER
         }) {
             assertTrue(CollectionPolicy.allowsMembers(type));

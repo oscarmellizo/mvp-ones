@@ -36,6 +36,48 @@ class CollectionsApiRepository {
         .toList(growable: false);
   }
 
+  Future<CollectionListPage> listPage({
+    int limit = 50,
+    String? nextToken,
+  }) async {
+    final response = await _secureDio().get(
+      '/v1/collections/pages',
+      queryParameters: {
+        'limit': limit,
+        if (nextToken != null && nextToken.isNotEmpty) 'nextToken': nextToken,
+      },
+    );
+    return CollectionListPage.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<CollectionListPage> favoritesPage({
+    int limit = 50,
+    String? nextToken,
+  }) async {
+    final response = await _secureDio().get(
+      '/v1/collections/favorites',
+      queryParameters: {
+        'limit': limit,
+        if (nextToken != null && nextToken.isNotEmpty) 'nextToken': nextToken,
+      },
+    );
+    return CollectionListPage.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<void> setFavorite(String collectionId, bool favorite) async {
+    final path =
+        '/v1/collections/${Uri.encodeComponent(collectionId)}/favorite';
+    if (favorite) {
+      await _secureDio().put(path);
+    } else {
+      await _secureDio().delete(path);
+    }
+  }
+
   Future<OnesCollection> create({
     required String name,
     required String type,

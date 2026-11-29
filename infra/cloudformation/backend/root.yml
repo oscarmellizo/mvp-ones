@@ -266,6 +266,8 @@ Outputs:
     Value: !GetAtt AllStack.Outputs.EventsTableName
   UsersTableName:
     Value: !GetAtt AllStack.Outputs.UsersTableName
+  CollectionFavoritesTableName:
+    Value: !GetAtt AllStack.Outputs.CollectionFavoritesTableName
   InvitationsTableName:
     Value: !GetAtt AllStack.Outputs.InvitationsTableName
   CoverPreviewsTableName:
