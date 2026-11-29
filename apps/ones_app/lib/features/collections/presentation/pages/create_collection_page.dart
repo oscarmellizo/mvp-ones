@@ -175,8 +175,9 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
   }
 
   Future<void> _submit() async {
-    if (_createdCollection == null && !_formKey.currentState!.validate())
+    if (_createdCollection == null && !_formKey.currentState!.validate()) {
       return;
+    }
     setState(() {
       _saving = true;
       _error = null;

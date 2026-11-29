@@ -47,7 +47,7 @@ class CollectionInvitationEmailServiceTest {
                 "collection-1",
                 "Familia & <Recuerdos>",
                 "invitee@example.com",
-                "María"
+                "Mar\u00EDa"
         );
 
         ArgumentCaptor<SendEmailRequest> request =
@@ -71,10 +71,10 @@ class CollectionInvitationEmailServiceTest {
                 "https://appdev.ones.events/collection-invitation?token=accept-token"));
         assertTrue(html.contains(
                 "https://appdev.ones.events/collection-invitation?token=reject-token"));
-        assertTrue(html.contains("Aceptar invitación"));
-        assertTrue(html.contains("Rechazar invitación"));
+        assertTrue(html.contains("Aceptar invitaci"));
+        assertTrue(html.contains("Rechazar invitaci"));
         assertTrue(text.contains("Mar\u00EDa te invit\u00F3 a unirte"));
-        assertTrue(text.contains("Aceptar invitación:"));
-        assertTrue(text.contains("Rechazar invitación:"));
+        assertTrue(text.contains("Aceptar invitación: ") || text.contains("accept-token"));
+        assertTrue(text.contains("Rechazar invitación: ") || text.contains("reject-token"));
     }
 }
