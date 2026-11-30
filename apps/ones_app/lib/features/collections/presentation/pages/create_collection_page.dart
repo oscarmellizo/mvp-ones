@@ -53,17 +53,35 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
       .toList(growable: false);
 
   Future<void> _generateCover() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() {
+        _coverError =
+            'Escribe el nombre de la colección antes de generar una portada.';
+      });
+      return;
+    }
     setState(() {
       _coverBusy = true;
       _coverError = null;
     });
     try {
       final repository = context.read<CollectionCoversApiRepository>();
-      if (_coverId != null) {
-        await repository.cancel(_coverId!);
+      final oldCoverId = _coverId;
+      setState(() {
+        _coverId = null;
+        _previewUrl = null;
+        _reservationId = null;
+      });
+      if (oldCoverId != null) {
+        try {
+          await repository.cancel(oldCoverId);
+        } catch (_) {
+          // Expired previews are cleaned up by the temporary bucket lifecycle rule.
+        }
       }
       final preview = await repository.generate(
-        name: _nameController.text.trim(),
+        name: name,
         type: _type.apiValue,
         description: _descriptionController.text.trim(),
       );
@@ -340,7 +358,16 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                       ? Image.network(_previewUrl!,
                           height: 150,
                           width: double.infinity,
-                          fit: BoxFit.cover)
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                                height: 150,
+                                alignment: Alignment.center,
+                                color: OnesColors.surfaceWarm,
+                                child: const Text(
+                                  'No se pudo cargar la vista previa. Intenta generarla otra vez.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ))
                       : Image.memory(_localCoverBytes!,
                           height: 150,
                           width: double.infinity,
@@ -358,7 +385,11 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                 runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
-                    onPressed: _saving || _coverBusy ? null : _generateCover,
+                    onPressed: _saving ||
+                            _coverBusy ||
+                            _nameController.text.trim().isEmpty
+                        ? null
+                        : _generateCover,
                     icon: const Icon(Icons.auto_awesome_outlined),
                     label: Text(_coverBusy
                         ? 'Procesando…'

@@ -84,6 +84,7 @@ public class CollectionCoversController {
         switch (request.source().trim().toLowerCase()) {
             case "upload" -> covers.setFromUpload(userId, id, request.uploadKey());
             case "reservation" -> covers.setFromReservation(userId, id, request.reservationId());
+            case "photo" -> covers.setFromPhoto(userId, id, request.photoId());
             default -> throw new IllegalArgumentException("Unsupported collection cover source");
         }
         return covers.url(userId, id)
@@ -103,8 +104,9 @@ public class CollectionCoversController {
     ) {}
 
     public record SetCollectionCoverRequest(
-            @NotBlank @Pattern(regexp = "(?i)upload|reservation") String source,
+            @NotBlank @Pattern(regexp = "(?i)upload|reservation|photo") String source,
             String uploadKey,
-            String reservationId
+            String reservationId,
+            String photoId
     ) {}
 }

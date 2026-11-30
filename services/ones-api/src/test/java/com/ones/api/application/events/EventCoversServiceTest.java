@@ -3,6 +3,9 @@ package com.ones.api.application.events;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.net.URL;
 import java.time.Clock;
@@ -22,7 +25,12 @@ import com.ones.api.application.events.ports.EventsRepository;
 import com.ones.api.application.events.ports.ObjectStorage;
 import com.ones.api.application.events.ports.ObjectStoragePresigner;
 import com.ones.api.application.events.ports.SecretsProvider;
+import com.ones.api.application.photos.PhotoNotFoundException;
+import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.domain.events.Event;
+import com.ones.api.domain.photos.Photo;
+import com.ones.api.domain.photos.PhotoOwner;
+
 class EventCoversServiceTest {
 
     @Test
@@ -108,6 +116,89 @@ class EventCoversServiceTest {
                 IllegalArgumentException.class,
                 () -> service.setCollectionCoverFromUpload(
                         "collection-2", upload.uploadKey()));
+    }
+
+    @Test
+    void collectionCoverCanUseVisiblePhotoButCannotExposeAnotherMembersPrivatePhoto() throws Exception {
+        InMemoryEventsRepository events = new InMemoryEventsRepository();
+        InMemoryCoverPreviewsRepository previews = new InMemoryCoverPreviewsRepository();
+        InMemoryCoverReservationsRepository reservations = new InMemoryCoverReservationsRepository();
+        InMemoryObjectStorage storage = new InMemoryObjectStorage();
+        PhotosRepository photos = mock(PhotosRepository.class);
+        FakePresigner presigner = new FakePresigner(new URL("https://example.com/p"));
+        Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
+        EventCoversService service = new EventCoversService(
+                events,
+                previews,
+                reservations,
+                new FakeAiImagesClient(),
+                new FakeSecretsProvider("k"),
+                storage,
+                presigner,
+                clock,
+                photos,
+                "secret",
+                "512x512",
+                "tmp-bucket",
+                "final-bucket",
+                "photos-bucket",
+                15,
+                15,
+                30);
+
+        String mediumKey = "colecciones/collection-1/shared/photo-1_m.jpg";
+        Photo sharedPhoto = new Photo(
+                "photo-1",
+                PhotoOwner.collection("collection-1"),
+                "owner-1",
+                clock.instant(),
+                clock.instant(),
+                "ready",
+                "colecciones/collection-1/shared/photo-1.jpg",
+                mediumKey,
+                "colecciones/collection-1/shared/photo-1_s.jpg",
+                "Owner",
+                "owner-1",
+                "Owner",
+                true,
+                0,
+                null,
+                null,
+                null);
+        when(photos.findById("photo-1")).thenReturn(Optional.of(sharedPhoto));
+        storage.putPng("photos-bucket", mediumKey, new byte[] {1, 2, 3});
+
+        String coverKey =
+                service.setCollectionCoverFromPhoto("member-2", "collection-1", "photo-1");
+
+        assertEquals("colecciones/collection-1/cover/cover.png", coverKey);
+        assertTrue(storage.hasObject("final-bucket", coverKey));
+
+        Photo privatePhoto = new Photo(
+                "private-photo",
+                PhotoOwner.collection("collection-1"),
+                "owner-1",
+                clock.instant(),
+                clock.instant(),
+                "ready",
+                "colecciones/collection-1/guests/owner-1/private/private-photo.jpg",
+                null,
+                null,
+                "Owner",
+                null,
+                null,
+                false,
+                0,
+                null,
+                null,
+                null);
+        when(photos.findById("private-photo")).thenReturn(Optional.of(privatePhoto));
+
+        assertThrows(
+                PhotoNotFoundException.class,
+                () -> service.setCollectionCoverFromPhoto(
+                        "member-2", "collection-1", "private-photo"));
+        assertTrue(storage.hasObject("final-bucket", coverKey));
     }
 
     @Test

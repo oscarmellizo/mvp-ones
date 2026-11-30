@@ -267,7 +267,7 @@ paths:
   /v1/collections/{id}/cover:
     put:
       operationId: setCollectionCover
-      summary: Set a collection cover
+      summary: Set a collection cover from an upload, generated cover, or collection photo
       security:
         - bearerAuth: []
       parameters:
@@ -1876,9 +1876,13 @@ components:
       type: object
       required: [source]
       properties:
-        source: { type: string, enum: [upload, reservation] }
+        source: { type: string, enum: [upload, reservation, photo] }
         uploadKey: { type: string, nullable: true }
         reservationId: { type: string, nullable: true }
+        photoId:
+          type: string
+          nullable: true
+          description: Photo from this collection that the requester is allowed to view
     CreateCollectionRequest:
       type: object
       required: [name, type]
