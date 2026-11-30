@@ -140,5 +140,19 @@ void main() {
       secretSantaSpanishFallbacks['secret_santa.conditions'],
       'Condiciones del intercambio',
     );
+    final permissionError = DioException(
+      requestOptions: request,
+      response: Response(
+        requestOptions: request,
+        statusCode: 500,
+        data: {
+          'message': 'AccessDeniedException: not authorized to perform BatchWriteItem',
+        },
+      ),
+    );
+    expect(
+      secretSantaSelectionErrorMessage(permissionError),
+      'El servidor no tiene permiso para guardar esta selección. Contacta al equipo de Ones; no cambies los participantes.',
+    );
   });
 }

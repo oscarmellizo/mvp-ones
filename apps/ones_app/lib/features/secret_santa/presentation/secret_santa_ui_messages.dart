@@ -51,6 +51,11 @@ String secretSantaDrawErrorMessage(Object error) {
   };
   final message = serverMessage.toLowerCase();
 
+  if (message.contains('accessdenied') ||
+      message.contains('access denied') ||
+      message.contains('not authorized to perform')) {
+    return 'El servidor no tiene permiso para guardar esta selección. Contacta al equipo de Ones; no cambies los participantes.';
+  }
   if (message.contains('email delivery must be configured')) {
     return 'El envío de correos no está configurado. El sorteo puede guardarse, pero las notificaciones requieren configuración de Ones.';
   }
@@ -74,6 +79,28 @@ String secretSantaDrawErrorMessage(Object error) {
   }
 
   return 'No se pudo iniciar el sorteo. Revisa las condiciones y los participantes seleccionados.';
+}
+
+String secretSantaSelectionErrorMessage(Object error) {
+  final serverMessage = switch (error) {
+    DioException(:final response) => _responseMessage(response?.data),
+    _ => '',
+  };
+  final message = serverMessage.toLowerCase();
+
+  if (message.contains('accessdenied') ||
+      message.contains('access denied') ||
+      message.contains('not authorized to perform')) {
+    return 'El servidor no tiene permiso para guardar esta selección. Contacta al equipo de Ones; no cambies los participantes.';
+  }
+  if (message.contains('current event member') ||
+      message.contains('membership')) {
+    return 'La lista cambió. Actualiza el evento y selecciona solo miembros actuales.';
+  }
+  if (message.contains('game changed') || message.contains('game is locked')) {
+    return 'El sorteo cambió de estado. Actualiza la pantalla antes de guardar otra vez.';
+  }
+  return 'No se pudo guardar la selección. Tus cambios siguen en pantalla; vuelve a intentarlo.';
 }
 
 String _responseMessage(Object? data) {

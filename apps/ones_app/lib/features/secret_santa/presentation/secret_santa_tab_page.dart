@@ -265,9 +265,8 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
         'Selection saved. No invitations were sent.',
       ));
       await _load();
-    } catch (_) {
-      _toast(
-          'La selección cambió o contiene miembros que ya no pertenecen al evento.');
+    } catch (error) {
+      _toast(secretSantaSelectionErrorMessage(error));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

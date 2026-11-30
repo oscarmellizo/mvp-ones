@@ -2558,6 +2558,10 @@ Resources:
                   - !Sub ${SubscriptionPaymentsTable.Arn}/index/*
               - Effect: Allow
                 Action:
+                  - dynamodb:BatchWriteItem
+                Resource: !GetAtt SecretSantaTable.Arn
+              - Effect: Allow
+                Action:
                   - dynamodb:UpdateItem
                 Resource:
                   - !GetAtt PhotosTable.Arn
