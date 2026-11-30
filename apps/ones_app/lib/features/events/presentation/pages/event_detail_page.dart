@@ -315,9 +315,12 @@ class _EventDetailPageState extends State<EventDetailPage> {
 
           return Scaffold(
             backgroundColor: OnesColors.surfaceWarm,
-            floatingActionButton: _tabIndex == 2 && _tournamentEnabled
-                ? null
-                : AnimatedPadding(
+            floatingActionButton: shouldShowEventPhotoActions(
+              tabIndex: _tabIndex,
+              tournamentEnabled: _tournamentEnabled,
+              secretSantaEnabled: _secretSantaEnabled,
+            )
+                ? AnimatedPadding(
                     duration: const Duration(milliseconds: 200),
                     padding:
                         EdgeInsets.only(bottom: _gallerySelecting ? 68.0 : 0.0),
@@ -396,7 +399,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
                         ),
                       ],
                     ),
-                  ),
+                  )
+                : null,
             body: SafeArea(
               child: event == null
                   ? controller.selectedError == null

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../core/i18n/translations_service.dart';
 import '../../../core/ui/ones_colors.dart';
 import '../adapters/secret_santa_api_repository.dart';
+import 'secret_santa_ui_messages.dart';
 
 class SecretSantaTabPage extends StatefulWidget {
   final String eventId;
@@ -38,7 +39,9 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     'secret_santa.delivery_location',
     'secret_santa.save_conditions',
     'secret_santa.participants',
+    'secret_santa.selected_participants',
     'secret_santa.missing_email',
+    'secret_santa.selected_missing_email',
     'secret_santa.save_selection',
     'secret_santa.selection_saved',
     'secret_santa.draw',
@@ -64,6 +67,7 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
   final _timeZone = TextEditingController();
   final _location = TextEditingController();
   final Set<String> _selectedIds = {};
+  final Set<String> _persistedSelectionIds = {};
   List<Map<String, dynamic>> _candidates = const [];
   Map<String, dynamic>? _game;
   Map<String, dynamic>? _myResult;
@@ -83,9 +87,17 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
+  bool get _selectionChanged =>
+      _selectedIds.length != _persistedSelectionIds.length ||
+      !_selectedIds.containsAll(_persistedSelectionIds);
 
-  String _tr(String key, String fallback) =>
-      context.read<TranslationsService>().translate(key, fallback: fallback);
+  String _tr(String key, String fallback) {
+    final translations = context.read<TranslationsService>();
+    final resolvedFallback = translations.getCurrentLanguage() == 'es'
+        ? secretSantaSpanishFallbacks[key] ?? fallback
+        : fallback;
+    return translations.translate(key, fallback: resolvedFallback);
+  }
 
   @override
   void initState() {
@@ -115,20 +127,34 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     try {
       final response = await _api.state(widget.eventId);
       final game = Map<String, dynamic>.from(response['game'] as Map);
-      final selected = (response['selected'] as List? ?? const [])
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList(growable: false);
+      final selectedValue = response['selected'];
+      final selected = selectedValue is List
+          ? selectedValue
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .toList(growable: false)
+          : const <Map<String, dynamic>>[];
+      final persistedIds =
+          selected.map((row) => row['userId'].toString()).toSet();
       final candidates = _isOwner
           ? await _api.eligible(widget.eventId)
           : <Map<String, dynamic>>[];
+      final eligibleIds = candidates
+          .map((candidate) => candidate['userId']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+      final selectedIds =
+          _isOwner ? persistedIds.intersection(eligibleIds) : persistedIds;
       if (!mounted) return;
       setState(() {
         _game = game;
         _candidates = candidates;
         _selectedIds
           ..clear()
-          ..addAll(selected.map((row) => row['userId'].toString()));
+          ..addAll(selectedIds);
+        _persistedSelectionIds
+          ..clear()
+          ..addAll(persistedIds);
         _showConditions = _isOwner || response['showConditions'] == true;
         _myResult = response['myResult'] is Map
             ? Map<String, dynamic>.from(response['myResult'] as Map)
@@ -231,7 +257,9 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
   Future<void> _saveSelection() async {
     setState(() => _saving = true);
     try {
-      await _api.saveSelection(widget.eventId, _selectedIds.toList());
+      if (_selectionChanged) {
+        await _api.saveSelection(widget.eventId, _selectedIds.toList());
+      }
       _toast(_tr(
         'secret_santa.selection_saved',
         'Selection saved. No invitations were sent.',
@@ -249,6 +277,19 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     final count = _selectedIds.length;
     if (count < 2) {
       _toast('Selecciona al menos dos miembros.');
+      return;
+    }
+    final selectedCandidates = _candidates
+        .where((candidate) =>
+            _selectedIds.contains(candidate['userId']?.toString()))
+        .toList(growable: false);
+    if (selectedCandidates.length != count) {
+      _toast('La lista de miembros cambió. Actualiza la selección.');
+      await _load();
+      return;
+    }
+    if (selectedCandidates.any((candidate) => candidate['hasEmail'] != true)) {
+      _toast(secretSantaSpanishFallbacks['secret_santa.selected_missing_email']!);
       return;
     }
     final confirmed = await showDialog<bool>(
@@ -276,13 +317,15 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     if (confirmed != true) return;
     setState(() => _saving = true);
     try {
+      if (_selectionChanged) {
+        await _api.saveSelection(widget.eventId, _selectedIds.toList());
+      }
       await _api.draw(widget.eventId);
       await _load();
-    } catch (_) {
+    } catch (error) {
       await _load();
       if (_game?['status'] != 'DRAWING' && _game?['status'] != 'DRAWN') {
-        _toast(_tr('secret_santa.retry_error',
-            'The draw could not start. Check the selection and email addresses.'));
+        _toast(secretSantaDrawErrorMessage(error));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -540,7 +583,7 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
           ),
           const Divider(height: 32),
           Text(
-              '${_tr('secret_santa.participants', 'Participants')} (${_selectedIds.length})',
+              '${_tr('secret_santa.selected_participants', 'Selected participants')} (${_selectedIds.length})',
               style: Theme.of(context).textTheme.titleLarge),
           ..._candidates.map((candidate) {
             final id = candidate['userId']?.toString() ?? '';
@@ -553,7 +596,9 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
               subtitle: candidate['hasEmail'] == true
                   ? null
                   : Text(_tr('secret_santa.missing_email', 'Email missing')),
-              onChanged: _saving || id.isEmpty
+              onChanged: _saving ||
+                      id.isEmpty ||
+                      (!selected && candidate['hasEmail'] != true)
                   ? null
                   : (value) => setState(() {
                         if (value == true) {

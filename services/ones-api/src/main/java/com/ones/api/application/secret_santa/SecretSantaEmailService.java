@@ -62,7 +62,6 @@ public class SecretSantaEmailService {
     }
 
     public void deliver(String eventId, String drawId, String userId, String type, String email) {
-        if (!ready()) throw new IllegalStateException("Secret Santa email delivery is not configured");
         if (!"RESULT".equals(type) && !"CANCELLED".equals(type)) {
             throw new IllegalArgumentException("Unsupported Secret Santa email type");
         }
@@ -70,6 +69,9 @@ public class SecretSantaEmailService {
         String lease = repository.claimNotification(eventId, drawId, userId, type, email);
         if (lease == null) return;
         try {
+            if (!ready()) {
+                throw new IllegalStateException("Secret Santa email delivery is not configured");
+            }
             SecretSantaGame game = repository.findGame(eventId)
                     .orElseThrow(() -> new SecretSantaNotFoundException(eventId));
             boolean current = "RESULT".equals(type)
