@@ -190,6 +190,7 @@ class EventsController extends ChangeNotifier {
     bool allowGuestInvites,
     List<String> frameIds, {
     bool includeTournament = false,
+    bool includeSecretSanta = false,
   }) async {
     final session = _sessionEpoch;
     _activeLoads++;
@@ -207,6 +208,7 @@ class EventsController extends ChangeNotifier {
         allowGuestInvites,
         frameIds,
         includeTournament: includeTournament,
+        includeSecretSanta: includeSecretSanta,
       );
       if (session == _sessionEpoch) _events = [created, ..._events];
       return created;

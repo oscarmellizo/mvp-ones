@@ -102,7 +102,8 @@ public class EventsController {
                 request.inviteeEmails(),
                 allowGuestInvites,
                 request.frameIds(),
-                Boolean.TRUE.equals(request.includeTournament())
+                Boolean.TRUE.equals(request.includeTournament()),
+                Boolean.TRUE.equals(request.includeSecretSanta())
         );
         return ResponseEntity.created(URI.create("/v1/events/" + created.getEventId())).body(toResponse(created));
     }

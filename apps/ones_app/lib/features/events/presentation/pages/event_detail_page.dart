@@ -34,6 +34,7 @@ import '../../../photos/presentation/pages/photo_import_mobile_sheet.dart';
 import '../event_cover_urls_controller.dart';
 import '../../adapters/api/event_complements_api_repository.dart';
 import '../../../tournament/presentation/tournament_tab_page.dart';
+import '../../../secret_santa/presentation/secret_santa_tab_page.dart';
 import '../events_controller.dart';
 import '../widgets/gallery_grid_layout.dart';
 import '../widgets/event_detail_details_widgets.dart';
@@ -59,12 +60,14 @@ class EventDetailPage extends StatefulWidget {
   final String eventId;
   final String? initialPhotoId;
   final bool openTournamentTab;
+  final bool openSecretSantaTab;
 
   const EventDetailPage({
     super.key,
     required this.eventId,
     this.initialPhotoId,
     this.openTournamentTab = false,
+    this.openSecretSantaTab = false,
   });
 
   @override
@@ -74,6 +77,7 @@ class EventDetailPage extends StatefulWidget {
 class _EventDetailPageState extends State<EventDetailPage> {
   int _tabIndex = 0;
   bool _tournamentEnabled = false;
+  bool _secretSantaEnabled = false;
   final _searchController = TextEditingController();
   bool _openedInitialPhoto = false;
   bool _gallerySelecting = false;
@@ -158,6 +162,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
     if (widget.openTournamentTab) {
       _tabIndex = 2;
       _tournamentEnabled = true;
+    } else if (widget.openSecretSantaTab) {
+      _tabIndex = 2;
     } else if (widget.initialPhotoId != null &&
         widget.initialPhotoId!.trim().isNotEmpty) {
       _tabIndex = 0;
@@ -233,17 +239,30 @@ class _EventDetailPageState extends State<EventDetailPage> {
       final enabled = complements.any(
         (item) => item['id'] == 'tournament' && item['enabled'] == true,
       );
+      final secretSanta = complements.any(
+        (item) => item['id'] == 'secret-santa' && item['enabled'] == true,
+      );
       if (!mounted) return;
       setState(() {
         _tournamentEnabled =
             enabled || tournamentEnabledHint || widget.openTournamentTab;
-        if (!_tournamentEnabled && _tabIndex == 2) _tabIndex = 1;
+        _secretSantaEnabled = secretSanta || widget.openSecretSantaTab;
+        if (widget.openSecretSantaTab && _secretSantaEnabled) {
+          _tabIndex = _tournamentEnabled ? 3 : 2;
+        } else if (!_tournamentEnabled &&
+            !_secretSantaEnabled &&
+            _tabIndex == 2) {
+          _tabIndex = 1;
+        }
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _tournamentEnabled = tournamentEnabledHint || widget.openTournamentTab;
-        if (!_tournamentEnabled && _tabIndex == 2) _tabIndex = 1;
+        _secretSantaEnabled = widget.openSecretSantaTab;
+        if (!_tournamentEnabled && !_secretSantaEnabled && _tabIndex == 2) {
+          _tabIndex = 1;
+        }
       });
     }
   }
@@ -439,6 +458,9 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                       onChanged: (i) =>
                                           setState(() => _tabIndex = i),
                                       showTournament: _tournamentEnabled,
+                                      showSecretSanta: _secretSantaEnabled,
+                                      secretSantaIndex:
+                                          _tournamentEnabled ? 3 : 2,
                                       galleryKey: TutorialKeys.eventTabGallery,
                                       detailsKey: TutorialKeys.eventTabDetails,
                                     ),
@@ -480,31 +502,45 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                                 'tournament:${widget.eventId}'),
                                             eventId: widget.eventId,
                                           )
-                                        : Padding(
-                                            padding: EdgeInsets.symmetric(
-                                                horizontal: horizontalPadding),
-                                            child: _DetailsTab(
-                                              eventId: event.id,
-                                              reloadComplements: (enabled) =>
-                                                  _loadEventComplements(
-                                                tournamentEnabledHint: enabled,
+                                        : _secretSantaEnabled &&
+                                                _tabIndex ==
+                                                    (_tournamentEnabled ? 3 : 2)
+                                            ? SecretSantaTabPage(
+                                                key: ValueKey(
+                                                    'secret-santa:${widget.eventId}:${auth.user?.userId}'),
+                                                eventId: widget.eventId,
+                                                ownerId: event.ownerId,
+                                                currentUserId:
+                                                    auth.user?.userId ?? '',
+                                              )
+                                            : Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                    horizontal:
+                                                        horizontalPadding),
+                                                child: _DetailsTab(
+                                                  eventId: event.id,
+                                                  reloadComplements:
+                                                      (enabled) =>
+                                                          _loadEventComplements(
+                                                    tournamentEnabledHint:
+                                                        enabled,
+                                                  ),
+                                                  coverKey: event.coverKey,
+                                                  title: event.title,
+                                                  eventType: event.objective,
+                                                  startAt: event.startAt,
+                                                  endAt: event.endAt,
+                                                  location: event.location,
+                                                  frameIds: event.frameIds,
+                                                  isOwner: auth.user?.userId ==
+                                                      event.ownerId,
+                                                  allowGuestInvites:
+                                                      event.allowGuestInvites,
+                                                  inviteLinkEnabled:
+                                                      event.inviteLinkEnabled,
+                                                  eventCode: event.eventCode,
+                                                ),
                                               ),
-                                              coverKey: event.coverKey,
-                                              title: event.title,
-                                              eventType: event.objective,
-                                              startAt: event.startAt,
-                                              endAt: event.endAt,
-                                              location: event.location,
-                                              frameIds: event.frameIds,
-                                              isOwner: auth.user?.userId ==
-                                                  event.ownerId,
-                                              allowGuestInvites:
-                                                  event.allowGuestInvites,
-                                              inviteLinkEnabled:
-                                                  event.inviteLinkEnabled,
-                                              eventCode: event.eventCode,
-                                            ),
-                                          ),
                               ),
                             ),
                           ],

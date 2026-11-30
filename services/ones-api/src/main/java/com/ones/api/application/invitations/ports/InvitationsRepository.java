@@ -15,6 +15,10 @@ public interface InvitationsRepository {
 
     List<Invitation> listByEventId(String eventId, int limit);
 
+    default List<Invitation> listAllByEventId(String eventId) {
+        return listByEventId(eventId, 200);
+    }
+
     List<Invitation> listAcceptedByInviteeEmail(String inviteeEmail, int limit);
 
     void delete(String inviteeEmail, String eventId);

@@ -45,4 +45,32 @@ void main() {
 
     expect(changedTo, 1);
   });
+
+  testWidgets('keeps complement indices stable when both are active',
+      (WidgetTester tester) async {
+    int? changedTo;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TranslationsService>.value(
+        value: _FakeTranslationsService(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: EventDetailTabs(
+              index: 0,
+              showTournament: true,
+              showSecretSanta: true,
+              secretSantaIndex: 3,
+              onChanged: (index) => changedTo = index,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Torneo'), findsOneWidget);
+    expect(find.text('Amigo Secreto'), findsOneWidget);
+    await tester.tap(find.text('Amigo Secreto'));
+    await tester.pump();
+    expect(changedTo, 3);
+  });
 }
