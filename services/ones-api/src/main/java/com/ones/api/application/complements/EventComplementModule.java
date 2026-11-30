@@ -9,4 +9,7 @@ public interface EventComplementModule {
     String defaultTabLabel();
 
     void initialize(String eventId, String ownerId);
+
+    default void ensureCanDisable(String eventId) {
+    }
 }

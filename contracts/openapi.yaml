@@ -1403,6 +1403,171 @@ paths:
       responses:
         '200':
           description: Updated complement state
+  /v1/events/{eventId}/secret-santa:
+    get:
+      operationId: getSecretSantaState
+      summary: Return role-scoped Secret Santa state without other members' assignments
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Owner overview or the current member's private state
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/SecretSantaOwnerState'
+                  - $ref: '#/components/schemas/SecretSantaMemberState'
+  /v1/events/{eventId}/secret-santa/eligible:
+    get:
+      operationId: listSecretSantaEligibleMembers
+      summary: List current members for owner selection
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Stable member IDs and display names
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SecretSantaParticipant'
+  /v1/events/{eventId}/secret-santa/selection:
+    get:
+      operationId: getSecretSantaSelection
+      summary: Get the owner's saved selection
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Selected members only
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SecretSantaParticipant'
+    put:
+      operationId: saveSecretSantaSelection
+      summary: Save member IDs without sending invitations
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userIds]
+              properties:
+                userIds:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Selection saved
+  /v1/events/{eventId}/secret-santa/configuration:
+    put:
+      operationId: configureSecretSanta
+      summary: Save minimum gift and delivery conditions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [minBudget, currency, deliveryDate, deliveryTime, deliveryTimeZone, deliveryLocation]
+              properties:
+                minBudget:
+                  type: string
+                  pattern: '^[0-9]+(\.[0-9]+)?$'
+                currency:
+                  type: string
+                  pattern: '^[A-Z]{3}$'
+                deliveryDate:
+                  type: string
+                  format: date
+                deliveryTime:
+                  type: string
+                  format: time
+                deliveryTimeZone:
+                  type: string
+                deliveryLocation:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: Configuration saved
+  /v1/events/{eventId}/secret-santa/draw:
+    post:
+      operationId: startSecretSantaDraw
+      summary: Start a secure, idempotent draw (owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 128
+      responses:
+        '202':
+          description: Draw queued for processing
+  /v1/events/{eventId}/secret-santa/me:
+    get:
+      operationId: getMySecretSantaResult
+      summary: Get only the authenticated participant's own result
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Recipient preferred/real name and picture
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretSantaPersonalResult'
+  /v1/events/{eventId}/secret-santa/cancel:
+    post:
+      operationId: cancelSecretSantaDraw
+      summary: Explicitly cancel a completed draw and invalidate results
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Draw cancelled
+  /v1/events/{eventId}/secret-santa/reopen:
+    post:
+      operationId: reopenSecretSanta
+      summary: Open a new version after cancellation with an empty selection
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      responses:
+        '200':
+          description: Game reopened
+
   /v1/events/{eventId}/tournament:
     get:
       operationId: getTournament
@@ -1830,6 +1995,118 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    SecretSantaOwnerState:
+      type: object
+      required: [game, selected, notifications]
+      properties:
+        game:
+          $ref: '#/components/schemas/SecretSantaGame'
+        selected:
+          type: array
+          items:
+            $ref: '#/components/schemas/SecretSantaParticipant'
+        myResult:
+          allOf:
+            - $ref: '#/components/schemas/SecretSantaPersonalResult'
+          nullable: true
+        notifications:
+          type: object
+          description: Aggregate delivery/member-departure counts; contains no assignments or member identifiers.
+          additionalProperties:
+            type: integer
+            minimum: 0
+
+    SecretSantaMemberState:
+      type: object
+      required: [game, selected, showConditions]
+      properties:
+        game:
+          $ref: '#/components/schemas/SecretSantaGame'
+        selected:
+          type: boolean
+        showConditions:
+          type: boolean
+        myResult:
+          allOf:
+            - $ref: '#/components/schemas/SecretSantaPersonalResult'
+          nullable: true
+
+    SecretSantaGame:
+      type: object
+      required: [status, selectedCount, drawVersion]
+      properties:
+        status:
+          type: string
+          enum: [OPEN, DRAWING, DRAWN, CANCELLED]
+        minBudget:
+          type: string
+          nullable: true
+        currency:
+          type: string
+          nullable: true
+        deliveryDate:
+          type: string
+          format: date
+          nullable: true
+        deliveryTime:
+          type: string
+          format: time
+          nullable: true
+        deliveryTimeZone:
+          type: string
+          nullable: true
+        deliveryLocation:
+          type: string
+          nullable: true
+        selectedCount:
+          type: integer
+          minimum: 0
+        drawVersion:
+          type: integer
+          minimum: 0
+        errorCode:
+          type: string
+          nullable: true
+
+    SecretSantaParticipant:
+      type: object
+      required: [userId, role, hasEmail]
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: Returned only on owner-authorized selection/eligibility endpoints.
+        role:
+          type: string
+          enum: [owner, guest]
+        hasEmail:
+          type: boolean
+        selectedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    SecretSantaPersonalResult:
+      type: object
+      description: Recipient profile for the authenticated player only; no recipient ID is returned.
+      properties:
+        preferredName:
+          type: string
+          nullable: true
+        realName:
+          type: string
+          nullable: true
+        picture:
+          type: string
+          format: uri
+          nullable: true
+
     Collection:
       type: object
       required: [id, ownerId, name, type, createdAt, updatedAt, joinEnabled]
@@ -2101,6 +2378,10 @@ components:
           type: boolean
           description: Whether accepted guests (non-owner) are allowed to invite other guests.
           default: true
+        includeSecretSanta:
+          type: boolean
+          description: Enable the Secret Santa complement for this event.
+          default: false
 
     Invitation:
       type: object

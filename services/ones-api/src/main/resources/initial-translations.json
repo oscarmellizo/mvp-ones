@@ -744,6 +744,11 @@
     "en": "Details",
     "pt": "Detalhes"
   },
+  "event_detail.tab_secret_santa": {
+    "es": "Amigo Secreto",
+    "en": "Secret Santa",
+    "pt": "Amigo Secreto"
+  },
   "event_detail.no_photos": {
     "es": "No hay fotos",
     "en": "No photos",
@@ -1364,6 +1369,196 @@
     "es": "Eventos",
     "en": "Events",
     "pt": "Eventos"
+  },
+  "create_event.secret_santa_title": {
+    "es": "Amigo Secreto",
+    "en": "Secret Santa",
+    "pt": "Amigo Secreto"
+  },
+  "create_event.secret_santa_enable": {
+    "es": "Activar Amigo Secreto",
+    "en": "Enable Secret Santa",
+    "pt": "Ativar Amigo Secreto"
+  },
+  "create_event.secret_santa_subtitle": {
+    "es": "Configura un intercambio privado dentro del evento.",
+    "en": "Set up a private exchange within the event.",
+    "pt": "Configure uma troca privada dentro do evento."
+  },
+  "edit_event.secret_santa_title": {
+    "es": "Amigo Secreto",
+    "en": "Secret Santa",
+    "pt": "Amigo Secreto"
+  },
+  "edit_event.secret_santa_enable": {
+    "es": "Activar Amigo Secreto",
+    "en": "Enable Secret Santa",
+    "pt": "Ativar Amigo Secreto"
+  },
+  "edit_event.secret_santa_enabled_note": {
+    "es": "El sorteo activo debe cancelarse antes de desactivar el complemento.",
+    "en": "An active draw must be cancelled before disabling the complement.",
+    "pt": "Um sorteio ativo deve ser cancelado antes de desativar o complemento."
+  },
+  "edit_event.secret_santa_subtitle": {
+    "es": "Agrega un intercambio privado a este evento.",
+    "en": "Add a private gift exchange to this event.",
+    "pt": "Adicione uma troca privada a este evento."
+  },
+  "secret_santa.title": {
+    "es": "Amigo Secreto",
+    "en": "Secret Santa",
+    "pt": "Amigo Secreto"
+  },
+  "secret_santa.loading": {
+    "es": "Cargando Amigo Secreto...",
+    "en": "Loading Secret Santa...",
+    "pt": "Carregando Amigo Secreto..."
+  },
+  "secret_santa.load_error": {
+    "es": "No se pudo cargar Amigo Secreto.",
+    "en": "Secret Santa could not be loaded.",
+    "pt": "Nao foi possivel carregar o Amigo Secreto."
+  },
+  "secret_santa.retry": {
+    "es": "Reintentar",
+    "en": "Retry",
+    "pt": "Tentar novamente"
+  },
+  "secret_santa.conditions": {
+    "es": "Condiciones del intercambio",
+    "en": "Exchange conditions",
+    "pt": "Condicoes da troca"
+  },
+  "secret_santa.minimum_budget": {
+    "es": "Mínimo sugerido",
+    "en": "Suggested minimum",
+    "pt": "Minimo sugerido"
+  },
+  "secret_santa.currency": {
+    "es": "Moneda ISO",
+    "en": "ISO currency",
+    "pt": "Moeda ISO"
+  },
+  "secret_santa.delivery_date": {
+    "es": "Fecha (AAAA-MM-DD)",
+    "en": "Date (YYYY-MM-DD)",
+    "pt": "Data (AAAA-MM-DD)"
+  },
+  "secret_santa.delivery_time": {
+    "es": "Hora (HH:MM)",
+    "en": "Time (HH:MM)",
+    "pt": "Hora (HH:MM)"
+  },
+  "secret_santa.time_zone": {
+    "es": "Zona horaria (ej. America/Bogota)",
+    "en": "Time zone (e.g. America/Bogota)",
+    "pt": "Fuso horario (ex. America/Bogota)"
+  },
+  "secret_santa.delivery_location": {
+    "es": "Lugar de entrega",
+    "en": "Delivery location",
+    "pt": "Local de entrega"
+  },
+  "secret_santa.save_conditions": {
+    "es": "Guardar condiciones",
+    "en": "Save conditions",
+    "pt": "Salvar condicoes"
+  },
+  "secret_santa.participants": {
+    "es": "Participantes",
+    "en": "Participants",
+    "pt": "Participantes"
+  },
+  "secret_santa.missing_email": {
+    "es": "Falta correo",
+    "en": "Email missing",
+    "pt": "Falta o email"
+  },
+  "secret_santa.save_selection": {
+    "es": "Guardar selección",
+    "en": "Save selection",
+    "pt": "Salvar selecao"
+  },
+  "secret_santa.selection_saved": {
+    "es": "Selección guardada. No se enviaron invitaciones.",
+    "en": "Selection saved. No invitations were sent.",
+    "pt": "Selecao salva. Nenhum convite foi enviado."
+  },
+  "secret_santa.draw": {
+    "es": "Realizar sorteo",
+    "en": "Run draw",
+    "pt": "Realizar sorteio"
+  },
+  "secret_santa.draw_confirmation_title": {
+    "es": "Realizar el sorteo",
+    "en": "Run the draw",
+    "pt": "Realizar o sorteio"
+  },
+  "secret_santa.draw_confirmation_two": {
+    "es": "Con dos participantes cada uno recibirá al otro. ¿Continuar?",
+    "en": "With two participants, each person gets the other. Continue?",
+    "pt": "Com dois participantes, cada um recebe o outro. Continuar?"
+  },
+  "secret_santa.draw_confirmation_many": {
+    "es": "Las asignaciones serán privadas y no se podrán cambiar sin cancelar. ¿Continuar?",
+    "en": "Assignments are private and cannot be changed without cancelling. Continue?",
+    "pt": "As atribuicoes sao privadas e so podem mudar apos o cancelamento. Continuar?"
+  },
+  "secret_santa.cancel": {
+    "es": "Volver",
+    "en": "Back",
+    "pt": "Voltar"
+  },
+  "secret_santa.cancel_title": {
+    "es": "Cancelar el sorteo",
+    "en": "Cancel the draw",
+    "pt": "Cancelar o sorteio"
+  },
+  "secret_santa.cancel_confirmation": {
+    "es": "Los resultados dejarán de estar disponibles y los participantes recibirán un aviso. Quien ya vio su resultado no podrá olvidarlo.",
+    "en": "Results will no longer be available and participants will be notified. Anyone who already saw their result cannot unsee it.",
+    "pt": "Os resultados ficarao indisponiveis e os participantes serao avisados. Quem ja viu o resultado nao pode esquece-lo."
+  },
+  "secret_santa.cancelled": {
+    "es": "El sorteo fue cancelado.",
+    "en": "The draw was cancelled.",
+    "pt": "O sorteio foi cancelado."
+  },
+  "secret_santa.new_version": {
+    "es": "Nueva versión",
+    "en": "New version",
+    "pt": "Nova versao"
+  },
+  "secret_santa.processing": {
+    "es": "El sorteo se está procesando de forma segura.",
+    "en": "The draw is being processed securely.",
+    "pt": "O sorteio esta sendo processado com seguranca."
+  },
+  "secret_santa.draw_completed": {
+    "es": "Sorteo {version} completado.",
+    "en": "Draw {version} completed.",
+    "pt": "Sorteio {version} concluido."
+  },
+  "secret_santa.no_result": {
+    "es": "No hay sorteo disponible.",
+    "en": "No draw is available.",
+    "pt": "Nao ha sorteio disponivel."
+  },
+  "secret_santa.retry_error": {
+    "es": "No se pudo iniciar el sorteo. Revisa selección y correos.",
+    "en": "The draw could not start. Check the selection and email addresses.",
+    "pt": "Nao foi possivel iniciar o sorteio. Confira a selecao e os emails."
+  },
+  "secret_santa.suggested_minimum_note": {
+    "es": "El valor es un mínimo sugerido, no una compra obligatoria.",
+    "en": "This amount is a suggested minimum, not a required purchase.",
+    "pt": "Este valor e um minimo sugerido, nao uma compra obrigatoria."
+  },
+  "secret_santa.members_left_notice": {
+    "es": "{count} participante(s) dejaron el evento; sus resultados ya no son accesibles.",
+    "en": "{count} participant(s) left the event; their results are no longer accessible.",
+    "pt": "{count} participante(s) deixaram o evento; seus resultados nao estao mais acessiveis."
   }
 
 }

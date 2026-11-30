@@ -17,6 +17,7 @@ class CreateEventUseCase {
     bool allowGuestInvites,
     List<String> frameIds, {
     bool includeTournament = false,
+    bool includeSecretSanta = false,
   }) {
     return repository.createEvent(
       title,
@@ -29,6 +30,7 @@ class CreateEventUseCase {
       allowGuestInvites,
       frameIds,
       includeTournament: includeTournament,
+      includeSecretSanta: includeSecretSanta,
     );
   }
 }

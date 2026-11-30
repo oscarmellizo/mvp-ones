@@ -270,6 +270,7 @@ ones:
     subscription-payments-table-name: ${ONES_SUBSCRIPTION_PAYMENTS_TABLE:ones-subscription-payments}
     event-complements-table-name: ${ONES_EVENT_COMPLEMENTS_TABLE_NAME:ones-dev-event-complements}
     tournaments-table-name: ${ONES_TOURNAMENTS_TABLE_NAME:ones-dev-tournaments}
+    secret-santa-table-name: ${ONES_SECRET_SANTA_TABLE_NAME:ones-secret-santa}
     endpoint: ${DYNAMODB_ENDPOINT:}
 
   mercadopago:

@@ -12,16 +12,18 @@ part 'create_event_request.g.dart';
 /// CreateEventRequest
 ///
 /// Properties:
-/// * [title] 
-/// * [objective] 
-/// * [location] 
-/// * [startAt] 
-/// * [endAt] 
+/// * [title]
+/// * [objective]
+/// * [location]
+/// * [startAt]
+/// * [endAt]
 /// * [coverReservationId] - Reservation id obtained after accepting an AI-generated cover (optional)
 /// * [inviteeEmails] - Invitee emails (lowercased). For each email, an invitation is created with status 'invited'.
 /// * [allowGuestInvites] - Whether accepted guests (non-owner) are allowed to invite other guests.
+/// * [includeSecretSanta] - Enable the Secret Santa complement for this event.
 @BuiltValue()
-abstract class CreateEventRequest implements Built<CreateEventRequest, CreateEventRequestBuilder> {
+abstract class CreateEventRequest
+    implements Built<CreateEventRequest, CreateEventRequestBuilder> {
   @BuiltValueField(wireName: r'title')
   String get title;
 
@@ -49,19 +51,27 @@ abstract class CreateEventRequest implements Built<CreateEventRequest, CreateEve
   @BuiltValueField(wireName: r'allowGuestInvites')
   bool? get allowGuestInvites;
 
+  /// Enable the Secret Santa complement for this event.
+  @BuiltValueField(wireName: r'includeSecretSanta')
+  bool? get includeSecretSanta;
+
   CreateEventRequest._();
 
-  factory CreateEventRequest([void updates(CreateEventRequestBuilder b)]) = _$CreateEventRequest;
+  factory CreateEventRequest([void updates(CreateEventRequestBuilder b)]) =
+      _$CreateEventRequest;
 
   @BuiltValueHook(initializeBuilder: true)
   static void _defaults(CreateEventRequestBuilder b) => b
-      ..allowGuestInvites = true;
+    ..allowGuestInvites = true
+    ..includeSecretSanta = false;
 
   @BuiltValueSerializer(custom: true)
-  static Serializer<CreateEventRequest> get serializer => _$CreateEventRequestSerializer();
+  static Serializer<CreateEventRequest> get serializer =>
+      _$CreateEventRequestSerializer();
 }
 
-class _$CreateEventRequestSerializer implements PrimitiveSerializer<CreateEventRequest> {
+class _$CreateEventRequestSerializer
+    implements PrimitiveSerializer<CreateEventRequest> {
   @override
   final Iterable<Type> types = const [CreateEventRequest, _$CreateEventRequest];
 
@@ -119,6 +129,13 @@ class _$CreateEventRequestSerializer implements PrimitiveSerializer<CreateEventR
         specifiedType: const FullType(bool),
       );
     }
+    if (object.includeSecretSanta != null) {
+      yield r'includeSecretSanta';
+      yield serializers.serialize(
+        object.includeSecretSanta,
+        specifiedType: const FullType(bool),
+      );
+    }
   }
 
   @override
@@ -127,7 +144,9 @@ class _$CreateEventRequestSerializer implements PrimitiveSerializer<CreateEventR
     CreateEventRequest object, {
     FullType specifiedType = FullType.unspecified,
   }) {
-    return _serializeProperties(serializers, object, specifiedType: specifiedType).toList();
+    return _serializeProperties(serializers, object,
+            specifiedType: specifiedType)
+        .toList();
   }
 
   void _deserializeProperties(
@@ -199,6 +218,13 @@ class _$CreateEventRequestSerializer implements PrimitiveSerializer<CreateEventR
           ) as bool;
           result.allowGuestInvites = valueDes;
           break;
+        case r'includeSecretSanta':
+          final valueDes = serializers.deserialize(
+            value,
+            specifiedType: const FullType(bool),
+          ) as bool;
+          result.includeSecretSanta = valueDes;
+          break;
         default:
           unhandled.add(key);
           unhandled.add(value);
@@ -227,4 +253,3 @@ class _$CreateEventRequestSerializer implements PrimitiveSerializer<CreateEventR
     return result.build();
   }
 }
-

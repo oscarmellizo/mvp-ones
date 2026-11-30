@@ -18,10 +18,12 @@ import '../widgets/frame_picker_sheet.dart';
 class EditEventResult {
   final bool saved;
   final bool tournamentEnabled;
+  final bool secretSantaEnabled;
 
   const EditEventResult({
     required this.saved,
     required this.tournamentEnabled,
+    required this.secretSantaEnabled,
   });
 }
 
@@ -56,6 +58,8 @@ class _EditEventPageState extends State<EditEventPage> {
   bool _complementsLoadFailed = false;
   bool _tournamentEnabled = false;
   bool _tournamentSelected = false;
+  bool _secretSantaEnabled = false;
+  bool _secretSantaSelected = false;
   bool _isSaving = false;
 
   String? _coverReservationId;
@@ -63,6 +67,10 @@ class _EditEventPageState extends State<EditEventPage> {
   String? _lastLanguage;
 
   static const Set<String> _editEventRequiredKeys = {
+    'edit_event.secret_santa_title',
+    'edit_event.secret_santa_enable',
+    'edit_event.secret_santa_enabled_note',
+    'edit_event.secret_santa_subtitle',
     'edit_event.title',
     'edit_event.action_save',
     'edit_event.error_update_failed',
@@ -366,10 +374,15 @@ class _EditEventPageState extends State<EditEventPage> {
       final enabled = complements.any(
         (item) => item['id'] == 'tournament' && item['enabled'] == true,
       );
+      final secretSanta = complements.any(
+        (item) => item['id'] == 'secret-santa' && item['enabled'] == true,
+      );
       if (!mounted) return;
       setState(() {
         _tournamentEnabled = enabled;
         _tournamentSelected = enabled;
+        _secretSantaEnabled = secretSanta;
+        _secretSantaSelected = secretSanta;
         _isLoadingComplements = false;
       });
     } catch (_) {
@@ -460,11 +473,19 @@ class _EditEventPageState extends State<EditEventPage> {
           enabled: true,
         );
       }
+      if (_secretSantaSelected != _secretSantaEnabled) {
+        await complementsRepository.setEnabled(
+          eventId: widget.initial.id,
+          complementId: 'secret-santa',
+          enabled: _secretSantaSelected,
+        );
+      }
       if (!mounted) return;
       Navigator.of(context).pop(
         EditEventResult(
           saved: true,
           tournamentEnabled: _tournamentSelected,
+          secretSantaEnabled: _secretSantaSelected,
         ),
       );
     } on DioException catch (e) {
@@ -630,7 +651,11 @@ class _EditEventPageState extends State<EditEventPage> {
         leading: IconButton(
           icon: const Icon(Icons.close, color: OnesColors.purpleDeep),
           onPressed: () => Navigator.of(context).pop(
-            const EditEventResult(saved: false, tournamentEnabled: false),
+            const EditEventResult(
+              saved: false,
+              tournamentEnabled: false,
+              secretSantaEnabled: false,
+            ),
           ),
         ),
         title: Text(
@@ -733,6 +758,33 @@ class _EditEventPageState extends State<EditEventPage> {
                 ),
                 const SizedBox(height: 14),
                 _complementsSection(t),
+                CreateEventFormSection(
+                  title: t.translate(
+                    'edit_event.secret_santa_title',
+                    fallback: 'Amigo Secreto',
+                  ),
+                  child: SwitchListTile(
+                    key: const Key('edit_event.secret_santa_complement'),
+                    contentPadding: EdgeInsets.zero,
+                    value: _secretSantaSelected,
+                    onChanged: (value) =>
+                        setState(() => _secretSantaSelected = value),
+                    title: Text(t.translate(
+                      'edit_event.secret_santa_enable',
+                      fallback: 'Activar Amigo Secreto',
+                    )),
+                    subtitle: Text(
+                      t.translate(
+                        _secretSantaEnabled
+                            ? 'edit_event.secret_santa_enabled_note'
+                            : 'edit_event.secret_santa_subtitle',
+                        fallback: _secretSantaEnabled
+                            ? 'Cancela el sorteo antes de desactivar el complemento.'
+                            : 'Agrega un intercambio privado a este evento.',
+                      ),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 14),
                 CreateEventCoverPicker(
                   imageUrl: coversController.preview?.previewUrl,

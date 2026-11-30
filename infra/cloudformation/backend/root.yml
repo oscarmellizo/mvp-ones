@@ -158,6 +158,12 @@ Parameters:
     MinValue: 2
     MaxValue: 1000
 
+  SecretSantaMaxConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 2
+    MaxValue: 1000
+
   GrafanaDesiredCount:
     Type: Number
     Default: 1
@@ -235,6 +241,7 @@ Resources:
         PhotoDateResolverZipS3Key: !Ref PhotoDateResolverZipS3Key
         TournamentScoringWorkerZipS3Key: !Ref TournamentScoringWorkerZipS3Key
         TournamentScoringMaxConcurrency: !Ref TournamentScoringMaxConcurrency
+        SecretSantaMaxConcurrency: !Ref SecretSantaMaxConcurrency
         GrafanaDesiredCount: !Ref GrafanaDesiredCount
         CdnPhotosEnabled: !Ref CdnPhotosEnabled
         CdnPhotosSigningPublicKeyPem: !Ref CdnPhotosSigningPublicKeyPem

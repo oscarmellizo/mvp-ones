@@ -31,6 +31,7 @@ import 'features/events/adapters/api/events_api_repository.dart';
 import 'features/events/adapters/api/events_metadata_api_repository.dart';
 import 'features/events/adapters/api/event_complements_api_repository.dart';
 import 'features/tournament/adapters/api/tournament_api_repository.dart';
+import 'features/secret_santa/adapters/secret_santa_api_repository.dart';
 import 'features/events/application/create_event_use_case.dart';
 import 'features/events/application/get_event_use_case.dart';
 import 'features/events/application/list_events_use_case.dart';
@@ -197,6 +198,7 @@ class OnesApp extends StatelessWidget {
     final eventComplementsRepository =
         EventComplementsApiRepository(apiFactory);
     final tournamentRepository = TournamentApiRepository(apiFactory);
+    final secretSantaRepository = SecretSantaApiRepository(apiFactory);
     final eventCoversRepository = EventCoversApiRepository(apiFactory);
     final eventCoverUrlsRepository = EventCoverUrlsApiRepository(apiFactory);
     final invitationsRepository = InvitationsApiRepository(apiFactory);
@@ -252,6 +254,12 @@ class OnesApp extends StatelessWidget {
           update: (_, auth, __) {
             tournamentRepository.setIdToken(auth.idToken);
             return tournamentRepository;
+          },
+        ),
+        ProxyProvider<AuthController, SecretSantaApiRepository>(
+          update: (_, auth, __) {
+            secretSantaRepository.setIdToken(auth.idToken);
+            return secretSantaRepository;
           },
         ),
         ChangeNotifierProxyProvider<AuthController, TranslationsService>(
@@ -591,11 +599,14 @@ class OnesApp extends StatelessWidget {
                   }
 
                   final initialPhotoId = uri.queryParameters['photoId'];
+                  final requestedTab = uri.queryParameters['tab'];
                   return MaterialPageRoute(
                     settings: settings,
                     builder: (_) => EventDetailPage(
                       eventId: eventId,
                       initialPhotoId: initialPhotoId,
+                      openSecretSantaTab: requestedTab == 'secret-santa',
+                      openTournamentTab: requestedTab == 'tournament',
                     ),
                   );
                 }

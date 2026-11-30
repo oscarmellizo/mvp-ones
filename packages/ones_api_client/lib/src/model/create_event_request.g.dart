@@ -23,10 +23,12 @@ class _$CreateEventRequest extends CreateEventRequest {
   final BuiltList<String>? inviteeEmails;
   @override
   final bool? allowGuestInvites;
+  @override
+  final bool? includeSecretSanta;
 
   factory _$CreateEventRequest(
           [void Function(CreateEventRequestBuilder)? updates]) =>
-      (new CreateEventRequestBuilder()..update(updates))._build();
+      (CreateEventRequestBuilder()..update(updates))._build();
 
   _$CreateEventRequest._(
       {required this.title,
@@ -36,20 +38,9 @@ class _$CreateEventRequest extends CreateEventRequest {
       required this.endAt,
       this.coverReservationId,
       this.inviteeEmails,
-      this.allowGuestInvites})
-      : super._() {
-    BuiltValueNullFieldError.checkNotNull(
-        title, r'CreateEventRequest', 'title');
-    BuiltValueNullFieldError.checkNotNull(
-        objective, r'CreateEventRequest', 'objective');
-    BuiltValueNullFieldError.checkNotNull(
-        location, r'CreateEventRequest', 'location');
-    BuiltValueNullFieldError.checkNotNull(
-        startAt, r'CreateEventRequest', 'startAt');
-    BuiltValueNullFieldError.checkNotNull(
-        endAt, r'CreateEventRequest', 'endAt');
-  }
-
+      this.allowGuestInvites,
+      this.includeSecretSanta})
+      : super._();
   @override
   CreateEventRequest rebuild(
           void Function(CreateEventRequestBuilder) updates) =>
@@ -57,7 +48,7 @@ class _$CreateEventRequest extends CreateEventRequest {
 
   @override
   CreateEventRequestBuilder toBuilder() =>
-      new CreateEventRequestBuilder()..replace(this);
+      CreateEventRequestBuilder()..replace(this);
 
   @override
   bool operator ==(Object other) {
@@ -70,7 +61,8 @@ class _$CreateEventRequest extends CreateEventRequest {
         endAt == other.endAt &&
         coverReservationId == other.coverReservationId &&
         inviteeEmails == other.inviteeEmails &&
-        allowGuestInvites == other.allowGuestInvites;
+        allowGuestInvites == other.allowGuestInvites &&
+        includeSecretSanta == other.includeSecretSanta;
   }
 
   @override
@@ -84,6 +76,7 @@ class _$CreateEventRequest extends CreateEventRequest {
     _$hash = $jc(_$hash, coverReservationId.hashCode);
     _$hash = $jc(_$hash, inviteeEmails.hashCode);
     _$hash = $jc(_$hash, allowGuestInvites.hashCode);
+    _$hash = $jc(_$hash, includeSecretSanta.hashCode);
     _$hash = $jf(_$hash);
     return _$hash;
   }
@@ -98,7 +91,8 @@ class _$CreateEventRequest extends CreateEventRequest {
           ..add('endAt', endAt)
           ..add('coverReservationId', coverReservationId)
           ..add('inviteeEmails', inviteeEmails)
-          ..add('allowGuestInvites', allowGuestInvites))
+          ..add('allowGuestInvites', allowGuestInvites)
+          ..add('includeSecretSanta', includeSecretSanta))
         .toString();
   }
 }
@@ -134,7 +128,7 @@ class CreateEventRequestBuilder
 
   ListBuilder<String>? _inviteeEmails;
   ListBuilder<String> get inviteeEmails =>
-      _$this._inviteeEmails ??= new ListBuilder<String>();
+      _$this._inviteeEmails ??= ListBuilder<String>();
   set inviteeEmails(ListBuilder<String>? inviteeEmails) =>
       _$this._inviteeEmails = inviteeEmails;
 
@@ -142,6 +136,11 @@ class CreateEventRequestBuilder
   bool? get allowGuestInvites => _$this._allowGuestInvites;
   set allowGuestInvites(bool? allowGuestInvites) =>
       _$this._allowGuestInvites = allowGuestInvites;
+
+  bool? _includeSecretSanta;
+  bool? get includeSecretSanta => _$this._includeSecretSanta;
+  set includeSecretSanta(bool? includeSecretSanta) =>
+      _$this._includeSecretSanta = includeSecretSanta;
 
   CreateEventRequestBuilder() {
     CreateEventRequest._defaults(this);
@@ -158,6 +157,7 @@ class CreateEventRequestBuilder
       _coverReservationId = $v.coverReservationId;
       _inviteeEmails = $v.inviteeEmails?.toBuilder();
       _allowGuestInvites = $v.allowGuestInvites;
+      _includeSecretSanta = $v.includeSecretSanta;
       _$v = null;
     }
     return this;
@@ -165,7 +165,6 @@ class CreateEventRequestBuilder
 
   @override
   void replace(CreateEventRequest other) {
-    ArgumentError.checkNotNull(other, 'other');
     _$v = other as _$CreateEventRequest;
   }
 
@@ -181,27 +180,29 @@ class CreateEventRequestBuilder
     _$CreateEventRequest _$result;
     try {
       _$result = _$v ??
-          new _$CreateEventRequest._(
-              title: BuiltValueNullFieldError.checkNotNull(
-                  title, r'CreateEventRequest', 'title'),
-              objective: BuiltValueNullFieldError.checkNotNull(
-                  objective, r'CreateEventRequest', 'objective'),
-              location: BuiltValueNullFieldError.checkNotNull(
-                  location, r'CreateEventRequest', 'location'),
-              startAt: BuiltValueNullFieldError.checkNotNull(
-                  startAt, r'CreateEventRequest', 'startAt'),
-              endAt: BuiltValueNullFieldError.checkNotNull(
-                  endAt, r'CreateEventRequest', 'endAt'),
-              coverReservationId: coverReservationId,
-              inviteeEmails: _inviteeEmails?.build(),
-              allowGuestInvites: allowGuestInvites);
+          _$CreateEventRequest._(
+            title: BuiltValueNullFieldError.checkNotNull(
+                title, r'CreateEventRequest', 'title'),
+            objective: BuiltValueNullFieldError.checkNotNull(
+                objective, r'CreateEventRequest', 'objective'),
+            location: BuiltValueNullFieldError.checkNotNull(
+                location, r'CreateEventRequest', 'location'),
+            startAt: BuiltValueNullFieldError.checkNotNull(
+                startAt, r'CreateEventRequest', 'startAt'),
+            endAt: BuiltValueNullFieldError.checkNotNull(
+                endAt, r'CreateEventRequest', 'endAt'),
+            coverReservationId: coverReservationId,
+            inviteeEmails: _inviteeEmails?.build(),
+            allowGuestInvites: allowGuestInvites,
+            includeSecretSanta: includeSecretSanta,
+          );
     } catch (_) {
       late String _$failedField;
       try {
         _$failedField = 'inviteeEmails';
         _inviteeEmails?.build();
       } catch (e) {
-        throw new BuiltValueNestedFieldError(
+        throw BuiltValueNestedFieldError(
             r'CreateEventRequest', _$failedField, e.toString());
       }
       rethrow;

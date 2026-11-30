@@ -85,6 +85,7 @@ enum TranslationsPageId {
     CREATE_EVENT("create_event"),
     EDIT_EVENT("edit_event"),
     EVENT_DETAIL("event_detail"),
+    SECRET_SANTA("secret_santa"),
     PHOTO_CAPTURE("photo_capture"),
     PHOTO_VIEWER("photo_viewer"),
     INVITATION_LINK("invitation_link"),
@@ -190,6 +191,9 @@ final class TranslationsPageKeys {
 
     private static final Set<String> CREATE_EVENT_KEYS = Set.of(
             "create_event.action_create",
+            "create_event.secret_santa_title",
+            "create_event.secret_santa_enable",
+            "create_event.secret_santa_subtitle",
             "create_event.allow_guest_invites",
             "create_event.cover_cancel",
             "create_event.cover_generate_ai",
@@ -254,6 +258,10 @@ final class TranslationsPageKeys {
 
     private static final Set<String> EDIT_EVENT_KEYS = Set.of(
             "edit_event.title",
+            "edit_event.secret_santa_title",
+            "edit_event.secret_santa_enable",
+            "edit_event.secret_santa_enabled_note",
+            "edit_event.secret_santa_subtitle",
             "edit_event.action_save",
             "edit_event.error_update_failed",
             "edit_event.complements_title",
@@ -294,6 +302,7 @@ final class TranslationsPageKeys {
             "event_detail.no_event",
             "event_detail.tab_gallery",
             "event_detail.tab_details",
+            "event_detail.tab_secret_santa",
             "event_detail.no_photos",
             "event_detail.action_refresh",
             "event_detail.error_loading_gallery",
@@ -360,6 +369,40 @@ final class TranslationsPageKeys {
             "photo_capture.retry"
     );
 
+    private static final Set<String> SECRET_SANTA_KEYS = Set.of(
+            "secret_santa.title",
+            "secret_santa.loading",
+            "secret_santa.load_error",
+            "secret_santa.retry",
+            "secret_santa.conditions",
+            "secret_santa.minimum_budget",
+            "secret_santa.currency",
+            "secret_santa.delivery_date",
+            "secret_santa.delivery_time",
+            "secret_santa.time_zone",
+            "secret_santa.delivery_location",
+            "secret_santa.save_conditions",
+            "secret_santa.participants",
+            "secret_santa.missing_email",
+            "secret_santa.save_selection",
+            "secret_santa.selection_saved",
+            "secret_santa.draw",
+            "secret_santa.draw_confirmation_title",
+            "secret_santa.draw_confirmation_two",
+            "secret_santa.draw_confirmation_many",
+            "secret_santa.cancel",
+            "secret_santa.cancel_title",
+            "secret_santa.cancel_confirmation",
+            "secret_santa.cancelled",
+            "secret_santa.new_version",
+            "secret_santa.processing",
+            "secret_santa.draw_completed",
+            "secret_santa.no_result",
+            "secret_santa.retry_error",
+            "secret_santa.suggested_minimum_note",
+            "secret_santa.members_left_notice"
+    );
+
     private static final Set<String> PHOTO_VIEWER_KEYS = Set.of(
             "photo_viewer.shared_by",
             "photo_viewer.photo_processing",
@@ -377,6 +420,7 @@ final class TranslationsPageKeys {
             case CREATE_EVENT -> CREATE_EVENT_KEYS;
             case EDIT_EVENT -> EDIT_EVENT_KEYS;
             case EVENT_DETAIL -> EVENT_DETAIL_KEYS;
+            case SECRET_SANTA -> SECRET_SANTA_KEYS;
             case PHOTO_CAPTURE -> PHOTO_CAPTURE_KEYS;
             case PHOTO_VIEWER -> PHOTO_VIEWER_KEYS;
             default -> Set.of();

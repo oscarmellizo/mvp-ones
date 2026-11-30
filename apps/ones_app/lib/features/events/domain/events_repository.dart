@@ -33,6 +33,7 @@ abstract interface class EventsRepository {
     bool allowGuestInvites,
     List<String> frameIds, {
     bool includeTournament = false,
+    bool includeSecretSanta = false,
   });
 
   Future<Event> updateEvent({

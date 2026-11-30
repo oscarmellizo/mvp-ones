@@ -63,7 +63,8 @@ public class CreateEventUseCase {
             List<String> inviteeEmails,
             boolean allowGuestInvites,
             List<String> frameIds,
-            boolean includeTournament
+            boolean includeTournament,
+            boolean includeSecretSanta
     ) {
         String eventId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now(clock);
@@ -87,6 +88,12 @@ public class CreateEventUseCase {
             }
             eventComplementsService.setEnabled(eventId, ownerId, "tournament", true);
             log.info("Automatically initialized tournament for eventId={} ownerId={}", eventId, ownerId);
+        }
+        if (includeSecretSanta) {
+            if (eventComplementsService == null) {
+                throw new IllegalStateException("EventComplementsService is not configured");
+            }
+            eventComplementsService.setEnabled(eventId, ownerId, "secret-santa", true);
         }
 
         if (inviteeEmails != null && !inviteeEmails.isEmpty()) {

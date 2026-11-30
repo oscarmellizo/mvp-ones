@@ -57,6 +57,8 @@ public class EventComplementsService {
 
         if (enabled) {
             module.initialize(eventId, ownerId);
+        } else {
+            module.ensureCanDisable(eventId);
         }
 
         DynamoEventComplementItem item = repository.find(eventId, complementId)
