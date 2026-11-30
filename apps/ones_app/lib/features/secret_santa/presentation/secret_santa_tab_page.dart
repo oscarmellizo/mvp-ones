@@ -55,6 +55,10 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     'secret_santa.new_version',
     'secret_santa.processing',
     'secret_santa.draw_completed',
+    'secret_santa.result_heading',
+    'secret_santa.result_privacy_note',
+    'secret_santa.participants_load_error',
+    'secret_santa.refresh_error',
     'secret_santa.no_result',
     'secret_santa.retry_error',
     'secret_santa.suggested_minimum_note',
@@ -76,6 +80,9 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
   bool _showConditions = false;
   bool _loading = true;
   bool _saving = false;
+  bool _candidateLoadError = false;
+  bool _refreshing = false;
+  bool _refreshFailed = false;
   String? _error;
   Timer? _pollTimer;
   Duration? _pollInterval;
@@ -87,6 +94,7 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     if (value is num) return value.toInt();
     return int.tryParse(value?.toString() ?? '') ?? 0;
   }
+
   bool get _selectionChanged =>
       _selectedIds.length != _persistedSelectionIds.length ||
       !_selectedIds.containsAll(_persistedSelectionIds);
@@ -136,19 +144,29 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
           : const <Map<String, dynamic>>[];
       final persistedIds =
           selected.map((row) => row['userId'].toString()).toSet();
-      final candidates = _isOwner
-          ? await _api.eligible(widget.eventId)
-          : <Map<String, dynamic>>[];
+      var candidateLoadError = false;
+      var candidates = <Map<String, dynamic>>[];
+      if (_isOwner && game['status'] == 'OPEN') {
+        try {
+          candidates = await _api.eligible(widget.eventId);
+        } catch (_) {
+          candidateLoadError = true;
+        }
+      }
       final eligibleIds = candidates
           .map((candidate) => candidate['userId']?.toString() ?? '')
           .where((id) => id.isNotEmpty)
           .toSet();
       final selectedIds =
-          _isOwner ? persistedIds.intersection(eligibleIds) : persistedIds;
+          _isOwner && game['status'] == 'OPEN' && !candidateLoadError
+              ? persistedIds.intersection(eligibleIds)
+              : persistedIds;
       if (!mounted) return;
       setState(() {
         _game = game;
         _candidates = candidates;
+        _candidateLoadError = candidateLoadError;
+        _refreshFailed = false;
         _selectedIds
           ..clear()
           ..addAll(selectedIds);
@@ -198,19 +216,18 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     _pollTimer?.cancel();
     _pollInterval = interval;
     _pollTimer = Timer.periodic(interval, (_) {
-      if (status == 'DRAWING') {
-        _load();
-      } else {
-        _refreshStatus();
-      }
+      _refreshStatus();
     });
   }
 
   Future<void> _refreshStatus() async {
+    if (_refreshing) return;
+    _refreshing = true;
     try {
       final response = await _api.state(widget.eventId);
       if (!mounted) return;
       setState(() {
+        _refreshFailed = false;
         _game = Map<String, dynamic>.from(response['game'] as Map);
         _myResult = response['myResult'] is Map
             ? Map<String, dynamic>.from(response['myResult'] as Map)
@@ -221,7 +238,9 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
       });
       _syncPolling();
     } catch (_) {
-      // Keep the last authorized result visible; the next refresh retries.
+      if (mounted) setState(() => _refreshFailed = true);
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -288,7 +307,8 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
       return;
     }
     if (selectedCandidates.any((candidate) => candidate['hasEmail'] != true)) {
-      _toast(secretSantaSpanishFallbacks['secret_santa.selected_missing_email']!);
+      _toast(
+          secretSantaSpanishFallbacks['secret_santa.selected_missing_email']!);
       return;
     }
     final confirmed = await showDialog<bool>(
@@ -432,18 +452,53 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     final real = result['realName']?.toString().trim();
     final hasPreferred = preferred != null && preferred.isNotEmpty;
     final hasReal = real != null && real.isNotEmpty;
+    final recipientName =
+        hasPreferred ? preferred : (hasReal ? real : 'Participante');
     return Card(
       color: OnesColors.white,
-      child: ListTile(
-        leading: result['picture'] is String
-            ? CircleAvatar(
-                backgroundImage: NetworkImage(result['picture'] as String))
-            : const CircleAvatar(child: Icon(Icons.card_giftcard)),
-        title:
-            Text(hasPreferred ? preferred : (hasReal ? real : 'Participante')),
-        subtitle: hasPreferred && hasReal && preferred != real
-            ? Text('Nombre real: $real')
-            : null,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            result['picture'] is String
+                ? CircleAvatar(
+                    radius: 34,
+                    backgroundImage: NetworkImage(result['picture'] as String),
+                  )
+                : const CircleAvatar(
+                    radius: 34,
+                    child: Icon(Icons.card_giftcard, size: 32),
+                  ),
+            const SizedBox(height: 12),
+            Text(
+              _tr('secret_santa.result_heading', 'Tu amigo secreto es'),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              recipientName,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            if (hasPreferred && hasReal && preferred != real) ...[
+              const SizedBox(height: 4),
+              Text('Nombre real: $real'),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              _tr(
+                'secret_santa.result_privacy_note',
+                'Este resultado es privado. Guárdalo en secreto hasta el intercambio.',
+              ),
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -510,6 +565,21 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
                   'The draw is being processed securely.')),
             ),
           ),
+        if (_refreshFailed)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.cloud_off_outlined),
+              title: Text(_tr(
+                'secret_santa.refresh_error',
+                'No pudimos actualizar el estado; volveremos a intentarlo.',
+              )),
+              trailing: IconButton(
+                tooltip: _tr('secret_santa.retry', 'Reintentar'),
+                onPressed: _refreshStatus,
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          ),
         if (isCancelled)
           Card(
             child: ListTile(
@@ -527,6 +597,21 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
             ),
           ),
         if (_showConditions && !isCancelled) _conditions(),
+        if (_isOwner && isOpen && _candidateLoadError)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: Text(_tr(
+                'secret_santa.participants_load_error',
+                'No pudimos cargar los participantes. El sorteo y la selección están deshabilitados hasta reintentar.',
+              )),
+              trailing: IconButton(
+                tooltip: _tr('secret_santa.retry', 'Reintentar'),
+                onPressed: _saving ? null : _load,
+                icon: const Icon(Icons.refresh),
+              ),
+            ),
+          ),
         if (_myResult != null) _result(),
         if (_isOwner && isDrawn)
           Text(
@@ -611,13 +696,13 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
           Align(
             alignment: Alignment.centerRight,
             child: OutlinedButton(
-              onPressed: _saving ? null : _saveSelection,
+              onPressed: _saving || _candidateLoadError ? null : _saveSelection,
               child: Text(_tr('secret_santa.save_selection', 'Save selection')),
             ),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _saving ? null : _draw,
+            onPressed: _saving || _candidateLoadError ? null : _draw,
             icon: const Icon(Icons.shuffle),
             label: Text(_tr('secret_santa.draw', 'Run draw')),
           ),

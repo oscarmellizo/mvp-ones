@@ -1,11 +1,14 @@
 package com.ones.api.application.secret_santa;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -28,6 +31,40 @@ import com.ones.api.domain.secret_santa.SecretSantaParticipant;
 import com.ones.api.domain.users.User;
 
 class SecretSantaServiceDrawTest {
+
+    @Test
+    void skipsNotificationQueriesWhileDrawIsProcessing() {
+        SecretSantaRepository repository = mock(SecretSantaRepository.class);
+        SecretSantaGame game = new SecretSantaGame(
+                "event",
+                "owner",
+                SecretSantaGame.Status.DRAWING,
+                null,
+                "COP",
+                null,
+                null,
+                null,
+                null,
+                "selection",
+                3,
+                "draw",
+                1,
+                null,
+                null,
+                2,
+                Instant.EPOCH);
+        when(repository.findGame("event")).thenReturn(Optional.of(game));
+        SecretSantaService service = new SecretSantaService(
+                repository,
+                mock(InvitationsRepository.class),
+                mock(UsersRepository.class),
+                mock(EventsRepository.class),
+                Clock.systemUTC(),
+                null);
+
+        assertTrue(service.notificationSummary("event", "owner").isEmpty());
+        verify(repository, never()).notificationSummary("event", "draw");
+    }
 
     @Test
     void drawCanStartWhenEmailDeliveryIsNotConfigured() {
