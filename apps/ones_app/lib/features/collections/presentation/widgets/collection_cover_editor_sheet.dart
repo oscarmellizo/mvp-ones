@@ -32,7 +32,18 @@ class _CollectionCoverEditorSheetState
     });
     try {
       final repository = context.read<CollectionCoversApiRepository>();
-      if (_coverId != null) await repository.cancel(_coverId!);
+      final oldCoverId = _coverId;
+      setState(() {
+        _coverId = null;
+        _previewUrl = null;
+      });
+      if (oldCoverId != null) {
+        try {
+          await repository.cancel(oldCoverId);
+        } catch (_) {
+          // Expired previews are cleaned up by the temporary bucket lifecycle rule.
+        }
+      }
       final preview = await repository.generate(
         name: widget.collection.name,
         description: widget.collection.description,
@@ -104,12 +115,14 @@ class _CollectionCoverEditorSheetState
       _error = null;
       _progress = 0;
     });
+    var uploadStage = 'solicitar la autorización de subida';
     try {
       final repository = context.read<CollectionCoversApiRepository>();
       final upload = await repository.presignUpload(
         collectionId: widget.collection.id,
         contentType: contentType,
       );
+      uploadStage = 'subir la imagen al almacenamiento';
       await Dio().put(
         upload.uploadUrl,
         data: bytes,
@@ -118,6 +131,7 @@ class _CollectionCoverEditorSheetState
           if (mounted && total > 0) setState(() => _progress = sent / total);
         },
       );
+      uploadStage = 'guardar la portada en la colección';
       await repository.setFromUpload(
         collectionId: widget.collection.id,
         uploadKey: upload.uploadKey,
@@ -127,7 +141,7 @@ class _CollectionCoverEditorSheetState
       if (mounted) {
         setState(() => _error = collectionCoverFailureMessage(
               error,
-              'No pudimos subir la portada. Puedes volver a intentarlo.',
+              'No pudimos $uploadStage. Puedes volver a intentarlo.',
             ));
       }
     } finally {
@@ -165,6 +179,15 @@ class _CollectionCoverEditorSheetState
                   _previewUrl!,
                   height: 180,
                   fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => Container(
+                    height: 180,
+                    alignment: Alignment.center,
+                    color: OnesColors.surfaceWarm,
+                    child: const Text(
+                      'No se pudo cargar la vista previa. Intenta generarla otra vez.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
               ),
             if (_progress != null) LinearProgressIndicator(value: _progress),

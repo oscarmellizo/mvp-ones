@@ -23,6 +23,7 @@ import '../../../events/presentation/pages/photo_capture_web_page.dart';
 import '../../../tutorial/presentation/tutorial_keys.dart';
 import 'collection_gallery_filters.dart';
 import 'collection_member_filter_sheet.dart';
+import '../../adapters/api/collection_covers_api_repository.dart';
 import '../../domain/collection.dart';
 import '../collections_controller.dart';
 
@@ -41,6 +42,7 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
   late final PhotosUploadController _uploader;
   final ScrollController _scrollController = ScrollController();
   final Set<String> _selected = <String>{};
+  bool _settingCover = false;
   PhotosWsController? _ws;
   Timer? _processingRecheckTimer;
 
@@ -250,6 +252,41 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
     }
   }
 
+  Future<void> _useSelectedPhotoAsCover() async {
+    if (_selected.length != 1 || _settingCover) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final photoId = _selected.single;
+    final collections = context.read<CollectionsController>();
+    setState(() => _settingCover = true);
+    try {
+      final covers = context.read<CollectionCoversApiRepository>()
+        ..setIdToken(context.read<AuthController>().idToken);
+      await covers.setFromPhoto(
+        collectionId: widget.collection.id,
+        photoId: photoId,
+      );
+      await collections.refresh();
+      if (!mounted) return;
+      setState(_selected.clear);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Foto seleccionada como portada.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(collectionCoverFailureMessage(
+              error,
+              'No se pudo usar la foto como portada.',
+            )),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _settingCover = false);
+    }
+  }
+
   void _openPhoto(int index) {
     final currentUserId = context.read<AuthController>().user?.userId;
     Navigator.of(context).push(
@@ -300,27 +337,44 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(
           children: [
-            Text('${_selected.length} seleccionadas'),
-            const Spacer(),
+            Expanded(
+              child: Text(
+                '${_selected.length} seleccionadas',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             if (canShare)
               IconButton(
                 tooltip: hasShared
                     ? 'Dejar de compartir'
                     : 'Compartir con la colección',
-                onPressed: _toggleShare,
+                onPressed: _settingCover ? null : _toggleShare,
                 icon: Icon(
                   hasShared ? Icons.people : Icons.people_alt_outlined,
                 ),
               ),
+            if (selectedPhotos.length == 1)
+              IconButton(
+                tooltip: 'Usar como portada',
+                onPressed: _settingCover ? null : _useSelectedPhotoAsCover,
+                icon: _settingCover
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.image_outlined),
+              ),
             IconButton(
               tooltip: t.translate('common.delete', fallback: 'Eliminar'),
-              onPressed: _deleteSelected,
+              onPressed: _settingCover ? null : _deleteSelected,
               icon: const Icon(Icons.delete_outline),
             ),
             IconButton(
               tooltip:
                   t.translate('common.cancel', fallback: 'Cancelar selección'),
-              onPressed: () => setState(_selected.clear),
+              onPressed: _settingCover ? null : () => setState(_selected.clear),
               icon: const Icon(Icons.close),
             ),
           ],
@@ -393,7 +447,7 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
               bottom: 0,
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                color: OnesColors.yellow.withOpacity(0.72),
+                color: OnesColors.yellow.withValues(alpha: 0.72),
                 child: Text(
                   photo.sharedByUserId == userId
                       ? t.translate('event_detail.shared',

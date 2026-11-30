@@ -63,6 +63,14 @@ public class CollectionCoversService {
                 userId, collectionId, current.name(), current.description(), coverKey);
     }
 
+    public Collection setFromPhoto(String userId, String collectionId, String photoId) {
+        Collection current = collections.get(userId, collectionId);
+        String coverKey =
+                covers.setCollectionCoverFromPhoto(userId, collectionId, photoId);
+        return collections.update(
+                userId, collectionId, current.name(), current.description(), coverKey);
+    }
+
     public Optional<PresignedUrlResult> urlFor(Collection collection) {
         if (collection.coverKey() == null
                 || !collection.coverKey().equals(

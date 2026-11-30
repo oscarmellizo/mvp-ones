@@ -100,6 +100,15 @@ class CollectionCoversApiRepository {
         'reservationId': reservationId,
       });
 
+  Future<CollectionCoverUrl> setFromPhoto({
+    required String collectionId,
+    required String photoId,
+  }) =>
+      _setCover(collectionId, {
+        'source': 'photo',
+        'photoId': photoId,
+      });
+
   Future<CollectionCoverUrl> getCoverUrl(String collectionId) async {
     final response = await _secureDio().get(
       '/v1/collections/${Uri.encodeComponent(collectionId)}/cover-url',
@@ -128,7 +137,24 @@ class CollectionCoversApiRepository {
 String collectionCoverFailureMessage(Object error, String fallback) {
   if (error is DioException) {
     final statusCode = error.response?.statusCode;
-    if (statusCode != null) return '$fallback (HTTP $statusCode).';
+    if (statusCode != null) {
+      final responseData = error.response?.data;
+      String? detail;
+      if (responseData is Map) {
+        final code = responseData['code'] ?? responseData['error'];
+        final message = responseData['message'];
+        final text = message is String ? message.trim() : '';
+        detail = [
+          if (code is String && code.trim().isNotEmpty) code.trim(),
+          if (text.isNotEmpty)
+            text.length > 180 ? text.substring(0, 180) : text,
+        ].join(': ');
+      } else if (responseData is String && responseData.trim().isNotEmpty) {
+        final text = responseData.trim();
+        detail = text.length > 180 ? text.substring(0, 180) : text;
+      }
+      return '$fallback (HTTP $statusCode${detail == null ? '' : ': $detail'}).';
+    }
     if (error.type == DioExceptionType.connectionTimeout ||
         error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.receiveTimeout) {

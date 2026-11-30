@@ -16,9 +16,11 @@ import com.ones.api.application.events.ports.CoverReservationsRepository;
 import com.ones.api.application.events.ports.ObjectStorage;
 import com.ones.api.application.events.ports.ObjectStoragePresigner;
 import com.ones.api.application.events.ports.SecretsProvider;
+import com.ones.api.application.photos.PhotoNotFoundException;
 import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.photos.Photo;
+import com.ones.api.domain.photos.PhotoOwner;
 
 @Service
 public class EventCoversService {
@@ -457,6 +459,42 @@ public class EventCoversService {
         );
         eventsRepository.save(updated);
         return destKey;
+    }
+
+    public String setCollectionCoverFromPhoto(
+            String requesterId,
+            String collectionId,
+            String photoId
+    ) {
+        if (requesterId == null || requesterId.isBlank()
+                || collectionId == null || collectionId.isBlank()
+                || photoId == null || photoId.isBlank()) {
+            throw new IllegalArgumentException("requesterId, collectionId, and photoId are required");
+        }
+        if (photosRepository == null) {
+            throw new IllegalStateException("Photo repository is not configured");
+        }
+
+        Photo photo = photosRepository.findById(photoId.trim())
+                .filter(item -> PhotoOwner.collection(collectionId).equals(item.getOwner()))
+                .filter(item -> item.isShared() || requesterId.equals(item.getGuestId()))
+                .orElseThrow(() -> new PhotoNotFoundException(photoId));
+
+        String sourceKey = photo.getS3KeyOriginal();
+        if ("ready".equalsIgnoreCase(photo.getStatus())) {
+            if (photo.getS3KeyMedium() != null && !photo.getS3KeyMedium().isBlank()) {
+                sourceKey = photo.getS3KeyMedium();
+            } else if (photo.getS3KeySmall() != null && !photo.getS3KeySmall().isBlank()) {
+                sourceKey = photo.getS3KeySmall();
+            }
+        }
+        if (sourceKey == null || sourceKey.isBlank()) {
+            throw new IllegalStateException("Photo has no S3 keys available");
+        }
+
+        String destinationKey = collectionFinalKey(collectionId);
+        objectStorage.copy(photosBucket, sourceKey.trim(), finalBucket, destinationKey);
+        return destinationKey;
     }
 
     private static String variantKeyFromOriginal(String originalKey, String suffix) {
