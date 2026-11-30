@@ -131,7 +131,18 @@ class CollectionCoversApiRepository {
     );
   }
 
-  Dio _secureDio() => _dioFactory(_idToken);
+  Dio _secureDio() {
+    final dio = _dioFactory(_idToken);
+    final token = _idToken;
+    if (token != null && token.isNotEmpty) {
+      dio.options.headers['Authorization'] = 'Bearer $token';
+    } else {
+      dio.options.headers.removeWhere(
+        (key, _) => key.toLowerCase() == 'authorization',
+      );
+    }
+    return dio;
+  }
 }
 
 String collectionCoverFailureMessage(Object error, String fallback) {
