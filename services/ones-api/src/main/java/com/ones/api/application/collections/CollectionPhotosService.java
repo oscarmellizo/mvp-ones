@@ -120,7 +120,7 @@ public class CollectionPhotosService {
                 uploaderName,
                 userId,
                 uploaderName,
-                false,
+                true,
                 0,
                 null,
                 null,
@@ -368,9 +368,9 @@ public class CollectionPhotosService {
             String newMedium = variantKey(newOriginal, "_m");
             String newSmall = variantKey(newOriginal, "_s");
 
-            storage.copy(bucket, oldOriginal, bucket, newOriginal);
-            storage.copy(bucket, oldMedium, bucket, newMedium);
-            storage.copy(bucket, oldSmall, bucket, newSmall);
+            copyIfDifferent(oldOriginal, newOriginal);
+            copyIfDifferent(oldMedium, newMedium);
+            copyIfDifferent(oldSmall, newSmall);
             Photo updated = new Photo(
                     photo.getPhotoId(), photo.getOwner(), photo.getGuestId(), photo.getCreatedAt(),
                     photo.getUploadedAt(), photo.getStatus(), newOriginal, newMedium, newSmall,
@@ -382,9 +382,9 @@ public class CollectionPhotosService {
             if (!photos.updateVisibility(photo, updated)) {
                 throw new CollectionConflictException("Photo visibility changed concurrently; refresh and retry");
             }
-            deleteKeyBestEffort(oldOriginal);
-            deleteKeyBestEffort(oldMedium);
-            deleteKeyBestEffort(oldSmall);
+            deleteKeyBestEffortIfDifferent(oldOriginal, newOriginal);
+            deleteKeyBestEffortIfDifferent(oldMedium, newMedium);
+            deleteKeyBestEffortIfDifferent(oldSmall, newSmall);
             changed.add(updated);
         }
         return changed;
@@ -429,6 +429,18 @@ public class CollectionPhotosService {
             deleteKey(key);
         } catch (RuntimeException ignored) {
             // The new DynamoDB keys are already committed; old copies are harmless orphans.
+        }
+    }
+
+    private void copyIfDifferent(String sourceKey, String destinationKey) {
+        if (!java.util.Objects.equals(sourceKey, destinationKey)) {
+            storage.copy(bucket, sourceKey, bucket, destinationKey);
+        }
+    }
+
+    private void deleteKeyBestEffortIfDifferent(String oldKey, String newKey) {
+        if (!java.util.Objects.equals(oldKey, newKey)) {
+            deleteKeyBestEffort(oldKey);
         }
     }
 

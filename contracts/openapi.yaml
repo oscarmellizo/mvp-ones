@@ -1197,7 +1197,7 @@ paths:
   /v1/collections/{collectionId}/photos/complete:
     post:
       operationId: completeCollectionPhotoUpload
-      summary: Complete upload and queue photo processing
+      summary: Complete upload, share the photo with members, and queue processing
       security:
         - bearerAuth: []
       parameters:
@@ -1218,7 +1218,7 @@ paths:
                 createdAt: { type: string, format: date-time }
       responses:
         '200':
-          description: Photo processing accepted
+          description: Photo processing accepted; new collection photos are shared automatically with accepted collection members
         '403':
           $ref: '#/components/responses/Forbidden'
 

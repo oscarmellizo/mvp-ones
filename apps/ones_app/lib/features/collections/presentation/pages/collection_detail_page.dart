@@ -15,6 +15,8 @@ import '../collections_controller.dart';
 import '../widgets/collection_cover_editor_sheet.dart';
 import '../widgets/collection_photos_tab.dart';
 
+enum _CollectionDetailMenuAction { qr, invite, delete }
+
 class CollectionDetailPage extends StatefulWidget {
   final OnesCollection collection;
 
@@ -242,17 +244,94 @@ class _CollectionDetailPageState extends State<CollectionDetailPage> {
     final collection = widget.collection;
     final isOwner = collection.ownerId == auth.user?.userId;
     final canInvite = collection.type != CollectionType.private;
+    final compactHeader = MediaQuery.sizeOf(context).width < 560;
+    final titleStyle = Theme.of(context).appBarTheme.titleTextStyle ??
+        Theme.of(context).textTheme.titleLarge;
+    final titlePainter = TextPainter(
+      text: TextSpan(text: collection.name, style: titleStyle),
+      textDirection: Directionality.of(context),
+    )..layout(maxWidth: MediaQuery.sizeOf(context).width - 40);
+    final titleHeight = titlePainter.height.ceilToDouble();
+    final tabs = TabBar(
+      tabs: [
+        Tab(
+          key: TutorialKeys.collectionTabPhotos,
+          text: t.translate('collections.photos', fallback: 'Fotos'),
+        ),
+        Tab(
+          key: TutorialKeys.collectionTabMembers,
+          text: t.translate(
+            'collections.members',
+            fallback: 'Personas',
+          ),
+        ),
+      ],
+    );
+    final moreActions = <PopupMenuEntry<_CollectionDetailMenuAction>>[
+      if (canInvite && !collection.isLifeCollection)
+        PopupMenuItem(
+          value: _CollectionDetailMenuAction.qr,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.qr_code_2),
+            title: Text(t.translate('collections.join_qr', fallback: 'QR')),
+          ),
+        ),
+      if (canInvite)
+        PopupMenuItem(
+          value: _CollectionDetailMenuAction.invite,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.person_add_alt_1),
+            title: Text(t.translate('collections.invite', fallback: 'Invitar')),
+          ),
+        ),
+      if (isOwner && !collection.isLifeCollection)
+        PopupMenuItem(
+          value: _CollectionDetailMenuAction.delete,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.delete_outline),
+            title: Text(t.translate('common.delete', fallback: 'Eliminar')),
+          ),
+        ),
+    ];
+    final bottom = compactHeader
+        ? PreferredSize(
+            preferredSize: Size.fromHeight(titleHeight + 12 + 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      collection.name,
+                      style: titleStyle,
+                      softWrap: true,
+                    ),
+                  ),
+                ),
+                tabs,
+              ],
+            ),
+          )
+        : tabs;
 
     return DefaultTabController(
       length: 2,
       child: Scaffold(
         backgroundColor: OnesColors.surfaceWarm,
         appBar: AppBar(
-          title: Text(
-            collection.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+          toolbarHeight: compactHeader ? kToolbarHeight : null,
+          title: compactHeader
+              ? null
+              : Text(
+                  collection.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
           actions: [
             IconButton(
               onPressed: _editCover,
@@ -313,40 +392,48 @@ class _CollectionDetailPageState extends State<CollectionDetailPage> {
                 ],
               ),
             ),
-            if (canInvite && !collection.isLifeCollection)
-              IconButton(
-                onPressed: _showQr,
-                tooltip: t.translate('collections.join_qr', fallback: 'QR'),
-                icon: const Icon(Icons.qr_code_2),
-              ),
-            if (canInvite)
-              IconButton(
-                onPressed: _invite,
-                tooltip: t.translate('collections.invite', fallback: 'Invitar'),
-                icon: const Icon(Icons.person_add_alt_1),
-              ),
-            if (isOwner && !collection.isLifeCollection)
-              IconButton(
-                onPressed: _deleteCollection,
-                tooltip: t.translate('common.delete', fallback: 'Eliminar'),
-                icon: const Icon(Icons.delete_outline),
-              ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(
-                key: TutorialKeys.collectionTabPhotos,
-                text: t.translate('collections.photos', fallback: 'Fotos'),
-              ),
-              Tab(
-                key: TutorialKeys.collectionTabMembers,
-                text: t.translate(
-                  'collections.members',
-                  fallback: 'Personas',
+            if (compactHeader) ...[
+              if (moreActions.isNotEmpty)
+                PopupMenuButton<_CollectionDetailMenuAction>(
+                  tooltip: t.translate('common.more', fallback: 'Más opciones'),
+                  onSelected: (action) {
+                    switch (action) {
+                      case _CollectionDetailMenuAction.qr:
+                        _showQr();
+                        break;
+                      case _CollectionDetailMenuAction.invite:
+                        _invite();
+                        break;
+                      case _CollectionDetailMenuAction.delete:
+                        _deleteCollection();
+                        break;
+                    }
+                  },
+                  itemBuilder: (_) => moreActions,
+                )
+            ] else ...[
+              if (canInvite && !collection.isLifeCollection)
+                IconButton(
+                  onPressed: _showQr,
+                  tooltip: t.translate('collections.join_qr', fallback: 'QR'),
+                  icon: const Icon(Icons.qr_code_2),
                 ),
-              ),
+              if (canInvite)
+                IconButton(
+                  onPressed: _invite,
+                  tooltip:
+                      t.translate('collections.invite', fallback: 'Invitar'),
+                  icon: const Icon(Icons.person_add_alt_1),
+                ),
+              if (isOwner && !collection.isLifeCollection)
+                IconButton(
+                  onPressed: _deleteCollection,
+                  tooltip: t.translate('common.delete', fallback: 'Eliminar'),
+                  icon: const Icon(Icons.delete_outline),
+                ),
             ],
-          ),
+          ],
+          bottom: bottom,
         ),
         body: TabBarView(
           children: [
