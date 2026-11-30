@@ -157,9 +157,6 @@ public class SecretSantaService {
         }
         requireOpen(current);
         requireConfigured(current);
-        if (!emailService.ready()) {
-            throw new SecretSantaConflictException("Email delivery must be configured before the draw");
-        }
         if (current.selectedCount() < 2) {
             throw new SecretSantaConflictException("At least two selected members are required");
         }

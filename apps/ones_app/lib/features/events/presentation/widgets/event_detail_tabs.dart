@@ -4,6 +4,18 @@ import 'package:provider/provider.dart';
 import '../../../../core/i18n/translations_service.dart';
 import '../../../../core/ui/ones_colors.dart';
 
+bool shouldShowEventPhotoActions({
+  required int tabIndex,
+  required bool tournamentEnabled,
+  required bool secretSantaEnabled,
+}) {
+  final tournamentIndex = tournamentEnabled ? 2 : null;
+  final secretSantaIndex = secretSantaEnabled
+      ? (tournamentEnabled ? 3 : 2)
+      : null;
+  return tabIndex != tournamentIndex && tabIndex != secretSantaIndex;
+}
+
 class EventDetailTabs extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;

@@ -41,6 +41,9 @@ import com.ones.api.application.invitations.InvitationNotFoundException;
 import com.ones.api.application.photos.PhotoNotFoundException;
 import com.ones.api.application.photos.PhotoNotOwnedException;
 import com.ones.api.application.photos.PhotoSharedException;
+import com.ones.api.application.secret_santa.SecretSantaConflictException;
+import com.ones.api.application.secret_santa.SecretSantaForbiddenException;
+import com.ones.api.application.secret_santa.SecretSantaNotFoundException;
 import com.ones.api.application.users.EmailConflictException;
 
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
@@ -62,6 +65,30 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, Object>> forbidden(EventForbiddenException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                 "error", "forbidden",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaConflictException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaConflict(SecretSantaConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", "secret_santa_conflict",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaForbidden(SecretSantaForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                "error", "secret_santa_forbidden",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaNotFound(SecretSantaNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "error", "secret_santa_not_found",
                 "message", ex.getMessage()
         ));
     }
