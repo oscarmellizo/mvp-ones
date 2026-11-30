@@ -3370,6 +3370,7 @@ Resources:
                   - sqs:ChangeMessageVisibility
                 Resource:
                   - !GetAtt SecretSantaJobsQueue.Arn
+                  - !GetAtt SecretSantaJobsDlq.Arn
                   - !GetAtt SecretSantaEmailsQueue.Arn
               - Effect: Allow
                 Action:
