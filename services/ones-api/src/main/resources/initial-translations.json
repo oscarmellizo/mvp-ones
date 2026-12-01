@@ -744,6 +744,21 @@
     "en": "Details",
     "pt": "Detalhes"
   },
+  "event_detail.action_back": {
+    "es": "Volver",
+    "en": "Back",
+    "pt": "Voltar"
+  },
+  "event_detail.action_help": {
+    "es": "Ayuda",
+    "en": "Help",
+    "pt": "Ajuda"
+  },
+  "event_detail.action_invitations": {
+    "es": "Invitaciones",
+    "en": "Invitations",
+    "pt": "Convites"
+  },
   "event_detail.tab_secret_santa": {
     "es": "Amigo Secreto",
     "en": "Secret Santa",
@@ -1449,6 +1464,16 @@
     "es": "Hora (HH:MM)",
     "en": "Time (HH:MM)",
     "pt": "Hora (HH:MM)"
+  },
+  "secret_santa.date_label": {
+    "es": "Fecha",
+    "en": "Date",
+    "pt": "Data"
+  },
+  "secret_santa.time_label": {
+    "es": "Hora",
+    "en": "Time",
+    "pt": "Hora"
   },
   "secret_santa.time_zone": {
     "es": "Zona horaria (ej. America/Bogota)",

@@ -10,6 +10,8 @@ const Map<String, String> secretSantaSpanishFallbacks = {
   'secret_santa.currency': 'Moneda ISO',
   'secret_santa.delivery_date': 'Fecha (AAAA-MM-DD)',
   'secret_santa.delivery_time': 'Hora (HH:MM)',
+  'secret_santa.date_label': 'Fecha',
+  'secret_santa.time_label': 'Hora',
   'secret_santa.time_zone': 'Zona horaria (ej. America/Bogota)',
   'secret_santa.delivery_location': 'Lugar de entrega',
   'secret_santa.save_conditions': 'Guardar condiciones',
