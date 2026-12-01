@@ -249,6 +249,10 @@ ones:
   dynamodb:
     fail-on-scan-fallback: ${ONES_DYNAMODB_FAIL_ON_SCAN_FALLBACK:true}
     table-name: ${ONES_EVENTS_TABLE:ones-events}
+    collections-table-name: ${ONES_COLLECTIONS_TABLE:ones-collections}
+    collection-members-table-name: ${ONES_COLLECTION_MEMBERS_TABLE:ones-collection-members}
+    collection-favorites-table-name: ${ONES_COLLECTION_FAVORITES_TABLE:ones-collection-favorites}
+    collection-join-attempts-table-name: ${ONES_COLLECTION_JOIN_ATTEMPTS_TABLE:ones-collection-join-attempts}
     users-table-name: ${ONES_USERS_TABLE:ones-users}
     invitations-table-name: ${ONES_INVITATIONS_TABLE:ones-invitations}
     cover-previews-table-name: ${ONES_COVER_PREVIEWS_TABLE:ones-cover-previews}
@@ -266,6 +270,7 @@ ones:
     subscription-payments-table-name: ${ONES_SUBSCRIPTION_PAYMENTS_TABLE:ones-subscription-payments}
     event-complements-table-name: ${ONES_EVENT_COMPLEMENTS_TABLE_NAME:ones-dev-event-complements}
     tournaments-table-name: ${ONES_TOURNAMENTS_TABLE_NAME:ones-dev-tournaments}
+    secret-santa-table-name: ${ONES_SECRET_SANTA_TABLE_NAME:ones-secret-santa}
     endpoint: ${DYNAMODB_ENDPOINT:}
 
   mercadopago:

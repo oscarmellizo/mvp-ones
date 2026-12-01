@@ -26,6 +26,10 @@ import com.ones.api.application.events.AiConfigurationException;
 import com.ones.api.application.events.AiImageGenerationException;
 import com.ones.api.application.events.EventCoverNotFoundException;
 import com.ones.api.application.events.EventForbiddenException;
+import com.ones.api.application.collections.CollectionForbiddenException;
+import com.ones.api.application.collections.CollectionNotFoundException;
+import com.ones.api.application.collections.CollectionConflictException;
+import com.ones.api.application.collections.CollectionJoinRateLimitException;
 import com.ones.api.application.events.EventHasGuestPhotosException;
 import com.ones.api.application.events.EventNotFoundException;
 import com.ones.api.application.events.ports.ObjectNotFoundException;
@@ -37,6 +41,9 @@ import com.ones.api.application.invitations.InvitationNotFoundException;
 import com.ones.api.application.photos.PhotoNotFoundException;
 import com.ones.api.application.photos.PhotoNotOwnedException;
 import com.ones.api.application.photos.PhotoSharedException;
+import com.ones.api.application.secret_santa.SecretSantaConflictException;
+import com.ones.api.application.secret_santa.SecretSantaForbiddenException;
+import com.ones.api.application.secret_santa.SecretSantaNotFoundException;
 import com.ones.api.application.users.EmailConflictException;
 
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
@@ -58,6 +65,62 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, Object>> forbidden(EventForbiddenException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
                 "error", "forbidden",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaConflictException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaConflict(SecretSantaConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", "secret_santa_conflict",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaForbidden(SecretSantaForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                "error", "secret_santa_forbidden",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(SecretSantaNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> secretSantaNotFound(SecretSantaNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "error", "secret_santa_not_found",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(CollectionNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> collectionNotFound(CollectionNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "error", "not_found",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(CollectionForbiddenException.class)
+    public ResponseEntity<Map<String, Object>> collectionForbidden(CollectionForbiddenException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                "error", "forbidden",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(CollectionConflictException.class)
+    public ResponseEntity<Map<String, Object>> collectionConflict(CollectionConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", "collection_conflict",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(CollectionJoinRateLimitException.class)
+    public ResponseEntity<Map<String, Object>> collectionJoinRateLimit(CollectionJoinRateLimitException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of(
+                "error", "rate_limited",
                 "message", ex.getMessage()
         ));
     }

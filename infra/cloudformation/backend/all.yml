@@ -159,6 +159,12 @@ Parameters:
     MinValue: 2
     MaxValue: 1000
 
+  SecretSantaMaxConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 2
+    MaxValue: 1000
+
   GrafanaDesiredCount:
     Type: Number
     Default: 1
@@ -276,6 +282,148 @@ Resources:
               - inviteLinkEnabled
               - frameIds
 
+  CollectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-collections
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: collectionId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: collectionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: gsi1
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  CollectionMembersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-collection-members
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: collectionId
+          AttributeType: S
+        - AttributeName: memberKey
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: inviteeEmail
+          AttributeType: S
+        - AttributeName: status
+          AttributeType: S
+      KeySchema:
+        - AttributeName: collectionId
+          KeyType: HASH
+        - AttributeName: memberKey
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: byUserId
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: collectionId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byInviteeEmail
+          KeySchema:
+            - AttributeName: inviteeEmail
+              KeyType: HASH
+            - AttributeName: collectionId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byInviteeEmailStatus
+          KeySchema:
+            - AttributeName: inviteeEmail
+              KeyType: HASH
+            - AttributeName: status
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byCollectionUser
+          KeySchema:
+            - AttributeName: collectionId
+              KeyType: HASH
+            - AttributeName: userId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  CollectionFavoritesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-collection-favorites
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: collectionId
+          AttributeType: S
+        - AttributeName: collectionShardKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: collectionId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: byCollectionShard
+          KeySchema:
+            - AttributeName: collectionShardKey
+              KeyType: HASH
+            - AttributeName: userId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  CollectionJoinAttemptsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-collection-join-attempts
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: attemptKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: attemptKey
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   EventComplementsTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -334,6 +482,31 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  SecretSantaTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-secret-santa
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   UsersTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -362,10 +535,7 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       TableName: !Sub ${StackPrefix}-${Environment}-invitations
-      BillingMode: PROVISIONED
-      ProvisionedThroughput:
-        ReadCapacityUnits: 3
-        WriteCapacityUnits: 1
+      BillingMode: PAY_PER_REQUEST
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -388,9 +558,6 @@ Resources:
               KeyType: RANGE
           Projection:
             ProjectionType: ALL
-          ProvisionedThroughput:
-            ReadCapacityUnits: 1
-            WriteCapacityUnits: 1
 
   CoverPreviewsTable:
     Type: AWS::DynamoDB::Table
@@ -489,6 +656,32 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  CollectionDeletionDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-collection-deletion-dlq
+      VisibilityTimeout: 1800
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  CollectionDeletionQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-collection-deletion
+      DelaySeconds: 900
+      VisibilityTimeout: 5400
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt CollectionDeletionDlq.Arn
+        maxReceiveCount: 5
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   PhotoDateResolutionDlq:
     Type: AWS::SQS::Queue
     Properties:
@@ -534,6 +727,55 @@ Resources:
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt TournamentScoringDlq.Arn
         maxReceiveCount: 5
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  SecretSantaJobsDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-secret-santa-jobs-dlq
+      VisibilityTimeout: 360
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  SecretSantaJobsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-secret-santa-jobs
+      VisibilityTimeout: 360
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SecretSantaJobsDlq.Arn
+        maxReceiveCount: 6
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  SecretSantaEmailsDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-secret-santa-emails-dlq
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  SecretSantaEmailsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-secret-santa-emails
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SecretSantaEmailsDlq.Arn
+        maxReceiveCount: 8
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -1187,6 +1429,7 @@ Resources:
             AllowedMethods:
               - GET
               - HEAD
+              - PUT
             AllowedHeaders:
               - '*'
             ExposedHeaders:
@@ -2264,6 +2507,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - dynamodb:PutItem
+                  - dynamodb:UpdateItem
                   - dynamodb:GetItem
                   - dynamodb:BatchGetItem
                   - dynamodb:Query
@@ -2274,6 +2518,13 @@ Resources:
                 Resource:
                   - !GetAtt EventsTable.Arn
                   - !Sub ${EventsTable.Arn}/index/*
+                  - !GetAtt CollectionsTable.Arn
+                  - !Sub ${CollectionsTable.Arn}/index/*
+                  - !GetAtt CollectionMembersTable.Arn
+                  - !Sub ${CollectionMembersTable.Arn}/index/*
+                  - !GetAtt CollectionFavoritesTable.Arn
+                  - !Sub ${CollectionFavoritesTable.Arn}/index/*
+                  - !GetAtt CollectionJoinAttemptsTable.Arn
                   - !GetAtt UsersTable.Arn
                   - !Sub ${UsersTable.Arn}/index/*
                   - !GetAtt InvitationsTable.Arn
@@ -2281,6 +2532,8 @@ Resources:
                   - !GetAtt EventComplementsTable.Arn
                   - !GetAtt TournamentsTable.Arn
                   - !Sub ${TournamentsTable.Arn}/index/*
+                  - !GetAtt SecretSantaTable.Arn
+                  - !GetAtt SecretSantaTable.StreamArn
                   - !GetAtt CoverPreviewsTable.Arn
                   - !GetAtt CoverReservationsTable.Arn
                   - !GetAtt PhotosTable.Arn
@@ -2305,15 +2558,21 @@ Resources:
                   - !Sub ${SubscriptionPaymentsTable.Arn}/index/*
               - Effect: Allow
                 Action:
+                  - dynamodb:BatchWriteItem
+                Resource: !GetAtt SecretSantaTable.Arn
+              - Effect: Allow
+                Action:
                   - dynamodb:UpdateItem
                 Resource:
                   - !GetAtt PhotosTable.Arn
                   - !GetAtt TournamentsTable.Arn
+                  - !GetAtt SecretSantaTable.Arn
               - Effect: Allow
                 Action:
                   - dynamodb:ConditionCheckItem
                 Resource:
                   - !GetAtt TournamentsTable.Arn
+                  - !GetAtt SecretSantaTable.Arn
         - PolicyName: ones-photos-ws
           PolicyDocument:
             Version: '2012-10-17'
@@ -2339,7 +2598,10 @@ Resources:
                 Resource:
                   - !GetAtt PhotoThumbnailsQueue.Arn
                   - !GetAtt PhotoDateResolutionQueue.Arn
+                  - !GetAtt CollectionDeletionQueue.Arn
                   - !GetAtt TournamentScoringQueue.Arn
+                  - !GetAtt SecretSantaJobsQueue.Arn
+                  - !GetAtt SecretSantaEmailsQueue.Arn
         - PolicyName: ones-s3
           PolicyDocument:
             Version: '2012-10-17'
@@ -2351,8 +2613,10 @@ Resources:
                   - s3:PutObject
                   - s3:DeleteObject
                 Resource:
-                  - !Sub ${EventsCoversTempBucket.Arn}/*
-                  - !Sub ${EventsAssetsBucket.Arn}/*
+                  - !Sub ${EventsCoversTempBucket.Arn}/tmp/events/covers/*
+                  - !Sub ${EventsCoversTempBucket.Arn}/tmp/collections/covers/*
+                  - !Sub ${EventsAssetsBucket.Arn}/events/*/cover/*
+                  - !Sub ${EventsAssetsBucket.Arn}/colecciones/*/cover/*
                   - !Sub ${AccountExportsBucket.Arn}/*
               # El ZIP de exportación se sube en multipart; si falla se aborta la subida.
               - Sid: AccountExportsMultipartAbort
@@ -2361,13 +2625,15 @@ Resources:
                   - s3:AbortMultipartUpload
                 Resource:
                   - !Sub ${AccountExportsBucket.Arn}/*
-              - Sid: EventPhotosObjectAccess
+              - Sid: EventAndCollectionPhotosObjectAccess
                 Effect: Allow
                 Action:
                   - s3:GetObject
                   - s3:PutObject
                   - s3:DeleteObject
-                Resource: !Sub ${EventsPhotosBucket.Arn}/*
+                Resource:
+                  - !Sub ${EventsPhotosBucket.Arn}/eventos/*
+                  - !Sub ${EventsPhotosBucket.Arn}/colecciones/*
         - PolicyName: ones-secrets
           PolicyDocument:
             Version: '2012-10-17'
@@ -2537,6 +2803,14 @@ Resources:
               Value: !Ref InvitationEmailActionTokenSecret
             - Name: ONES_EVENTS_TABLE
               Value: !Ref EventsTable
+            - Name: ONES_COLLECTIONS_TABLE
+              Value: !Ref CollectionsTable
+            - Name: ONES_COLLECTION_MEMBERS_TABLE
+              Value: !Ref CollectionMembersTable
+            - Name: ONES_COLLECTION_FAVORITES_TABLE
+              Value: !Ref CollectionFavoritesTable
+            - Name: ONES_COLLECTION_JOIN_ATTEMPTS_TABLE
+              Value: !Ref CollectionJoinAttemptsTable
             - Name: ONES_USERS_TABLE
               Value: !Ref UsersTable
             - Name: ONES_INVITATIONS_TABLE
@@ -2545,6 +2819,8 @@ Resources:
               Value: !Ref EventComplementsTable
             - Name: ONES_TOURNAMENTS_TABLE_NAME
               Value: !Ref TournamentsTable
+            - Name: ONES_SECRET_SANTA_TABLE_NAME
+              Value: !Ref SecretSantaTable
             - Name: ONES_COVER_PREVIEWS_TABLE
               Value: !Ref CoverPreviewsTable
             - Name: ONES_COVER_RESERVATIONS_TABLE
@@ -2585,6 +2861,8 @@ Resources:
               Value: !Sub ${StackPrefix}-${Environment}-events-photos
             - Name: ONES_PHOTO_PROCESSING_QUEUE_URL
               Value: !Ref PhotoThumbnailsQueue
+            - Name: ONES_SQS_COLLECTION_DELETION_QUEUE_URL
+              Value: !Ref CollectionDeletionQueue
             - Name: ONES_PHOTO_DATE_RESOLUTION_QUEUE_URL
               Value: !Ref PhotoDateResolutionQueue
             - Name: ONES_TOURNAMENT_SCORING_QUEUE_URL
@@ -2708,7 +2986,8 @@ Resources:
                   - s3:GetObject
                   - s3:PutObject
                 Resource:
-                  - !Sub arn:aws:s3:::${StackPrefix}-${Environment}-events-photos/*
+                  - !Sub arn:aws:s3:::${StackPrefix}-${Environment}-events-photos/eventos/*
+                  - !Sub arn:aws:s3:::${StackPrefix}-${Environment}-events-photos/colecciones/*
               - Effect: Allow
                 Action:
                   - ecr:GetAuthorizationToken
@@ -2794,6 +3073,73 @@ Resources:
                   - secretsmanager:GetSecretValue
                 Resource: !Ref InternalBasicAuthSecret
 
+  CollectionDeletionWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-collection-deletion-role
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: collection-deletion-jobs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                  - sqs:ChangeMessageVisibility
+                Resource:
+                  - !GetAtt CollectionDeletionQueue.Arn
+                  - !GetAtt CollectionDeletionDlq.Arn
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt EventsPhotosBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - colecciones/*
+              - Effect: Allow
+                Action:
+                  - s3:DeleteObject
+                Resource: !Sub ${EventsPhotosBucket.Arn}/colecciones/*
+              - Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !GetAtt EventsAssetsBucket.Arn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - colecciones/*/cover/*
+              - Effect: Allow
+                Action:
+                  - s3:DeleteObject
+                Resource: !Sub ${EventsAssetsBucket.Arn}/colecciones/*/cover/*
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                Resource: !Sub ${CollectionFavoritesTable.Arn}/index/byCollectionShard
+              - Effect: Allow
+                Action:
+                  - dynamodb:BatchWriteItem
+                Resource: !GetAtt CollectionFavoritesTable.Arn
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Ref InternalBasicAuthSecret
+
   TournamentScoringWorkerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -2865,6 +3211,340 @@ Resources:
         MaximumConcurrency: !Ref TournamentScoringMaxConcurrency
       FunctionResponseTypes:
         - ReportBatchItemFailures
+
+  SecretSantaOutboxRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-secret-santa-outbox-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: relay-secret-santa-outbox
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:DescribeStream
+                  - dynamodb:GetRecords
+                  - dynamodb:GetShardIterator
+                  - dynamodb:ListStreams
+                Resource: !GetAtt SecretSantaTable.StreamArn
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:Query
+                Resource: !GetAtt SecretSantaTable.Arn
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource:
+                  - !GetAtt SecretSantaJobsQueue.Arn
+                  - !GetAtt SecretSantaEmailsQueue.Arn
+                  - !GetAtt SecretSantaJobsDlq.Arn
+
+  SecretSantaOutboxFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-secret-santa-outbox
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 120
+      Role: !GetAtt SecretSantaOutboxRole.Arn
+      Environment:
+        Variables:
+          SECRET_SANTA_TABLE: !Ref SecretSantaTable
+          DRAW_QUEUE_URL: !Ref SecretSantaJobsQueue
+          EMAIL_QUEUE_URL: !Ref SecretSantaEmailsQueue
+      Code:
+        ZipFile: |
+          import json
+          import os
+          import boto3
+          from boto3.dynamodb.conditions import Key
+
+          ddb = boto3.resource('dynamodb')
+          sqs = boto3.client('sqs')
+          table = ddb.Table(os.environ['SECRET_SANTA_TABLE'])
+
+          def _send(queue_url, body):
+              sqs.send_message(QueueUrl=queue_url, MessageBody=json.dumps(body))
+
+          def _send_many(queue_url, bodies):
+              for offset in range(0, len(bodies), 10):
+                  chunk = bodies[offset:offset + 10]
+                  result = sqs.send_message_batch(
+                      QueueUrl=queue_url,
+                      Entries=[{'Id': str(i), 'MessageBody': json.dumps(body)}
+                               for i, body in enumerate(chunk)])
+                  if result.get('Failed'):
+                      raise RuntimeError('Could not relay every Secret Santa notification')
+
+          def _selected(event_id, generation):
+              for shard in range(16):
+                  response = table.query(
+                      KeyConditionExpression=Key('pk').eq(f'EVENT#{event_id}#SHARD#{shard:02d}')
+                      & Key('sk').begins_with(f'SELECTED#{generation}#'))
+                  for row in response.get('Items', []):
+                      yield json.loads(row['payload'])
+                  while response.get('LastEvaluatedKey'):
+                      response = table.query(
+                          KeyConditionExpression=Key('pk').eq(f'EVENT#{event_id}#SHARD#{shard:02d}')
+                          & Key('sk').begins_with(f'SELECTED#{generation}#'),
+                          ExclusiveStartKey=response['LastEvaluatedKey'])
+                      for row in response.get('Items', []):
+                          yield json.loads(row['payload'])
+
+          def handler(event, context):
+              failures = []
+              for record in event.get('Records', []):
+                  try:
+                      image = record.get('dynamodb', {}).get('NewImage', {})
+                      if image.get('entityType', {}).get('S') != 'OUTBOX':
+                          continue
+                      job = json.loads(image['payload']['S'])
+                      kind = job.get('type')
+                      if kind in ('DRAW_REQUESTED', 'DRAW_CONTINUATION'):
+                          _send(os.environ['DRAW_QUEUE_URL'], {
+                              'type': 'DRAW', 'eventId': job['eventId'], 'drawId': job['drawId']})
+                      elif kind in ('DRAW_COMPLETED', 'DRAW_CANCELLED'):
+                          notification = 'RESULT' if kind == 'DRAW_COMPLETED' else 'CANCELLED'
+                          email_jobs = []
+                          for participant in _selected(job['eventId'], job['generation']):
+                              if participant.get('email'):
+                                  email_jobs.append({
+                                      'type': notification, 'eventId': job['eventId'],
+                                      'drawId': job['drawId'], 'userId': participant['userId'],
+                                      'email': participant['email']})
+                                  if len(email_jobs) == 10:
+                                      _send_many(os.environ['EMAIL_QUEUE_URL'], email_jobs)
+                                      email_jobs = []
+                          if email_jobs:
+                              _send_many(os.environ['EMAIL_QUEUE_URL'], email_jobs)
+                      elif kind in ('EMAIL_RESULT', 'EMAIL_CANCELLED'):
+                          _send(os.environ['EMAIL_QUEUE_URL'], job)
+                  except Exception:
+                      failures.append({'itemIdentifier': record['eventID']})
+              return {'batchItemFailures': failures}
+
+  SecretSantaOutboxEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SecretSantaTable.StreamArn
+      FunctionName: !Ref SecretSantaOutboxFunction
+      StartingPosition: LATEST
+      Enabled: true
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 3
+      ParallelizationFactor: 2
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+
+  SecretSantaWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-secret-santa-worker-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: run-secret-santa-jobs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                  - sqs:ChangeMessageVisibility
+                Resource:
+                  - !GetAtt SecretSantaJobsQueue.Arn
+                  - !GetAtt SecretSantaJobsDlq.Arn
+                  - !GetAtt SecretSantaEmailsQueue.Arn
+              - Effect: Allow
+                Action:
+                  - secretsmanager:GetSecretValue
+                Resource: !Ref InternalBasicAuthSecret
+
+  SecretSantaWorkerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-secret-santa-worker
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 60
+      Role: !GetAtt SecretSantaWorkerRole.Arn
+      Environment:
+        Variables:
+          BACKEND_BASE_URL: !Sub http://${LoadBalancer.DNSName}
+          INTERNAL_SECRET_ARN: !Ref InternalBasicAuthSecret
+      Code:
+        ZipFile: |
+          import base64
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          import boto3
+
+          secrets = boto3.client('secretsmanager')
+
+          def _auth():
+              value = json.loads(secrets.get_secret_value(
+                  SecretId=os.environ['INTERNAL_SECRET_ARN'])['SecretString'])
+              raw = f"{value['username']}:{value['password']}"
+              return 'Basic ' + base64.b64encode(raw.encode()).decode()
+
+          def handler(event, context):
+              failures = []
+              for record in event.get('Records', []):
+                  try:
+                      job = json.loads(record['body'])
+                      kind = job['type']
+                      is_dead_letter = record.get('eventSourceARN', '').endswith('-secret-santa-jobs-dlq')
+                      if kind == 'DRAW' and is_dead_letter:
+                          path = f"/internal/secret-santa/events/{job['eventId']}/draws/{job['drawId']}/failed"
+                      elif kind == 'DRAW':
+                          path = f"/internal/secret-santa/events/{job['eventId']}/draws/{job['drawId']}/process"
+                      elif kind in ('RESULT', 'CANCELLED'):
+                          path = f"/internal/secret-santa/events/{job['eventId']}/draws/{job['drawId']}/notifications/{job['userId']}"
+                      else:
+                          raise ValueError('Unknown Secret Santa job type')
+                      request = urllib.request.Request(
+                          os.environ['BACKEND_BASE_URL'] + path,
+                          data=json.dumps(job).encode(),
+                          headers={'Authorization': _auth(), 'Content-Type': 'application/json'},
+                          method='POST')
+                      with urllib.request.urlopen(request, timeout=45) as response:
+                          if response.status >= 300:
+                              raise RuntimeError('Internal job failed')
+                  except Exception:
+                      failures.append({'itemIdentifier': record['messageId']})
+              return {'batchItemFailures': failures}
+
+  SecretSantaDrawEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SecretSantaJobsQueue.Arn
+      FunctionName: !Ref SecretSantaWorkerFunction
+      Enabled: true
+      BatchSize: 1
+      ScalingConfig:
+        MaximumConcurrency: !Ref SecretSantaMaxConcurrency
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+
+  SecretSantaDrawDlqEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SecretSantaJobsDlq.Arn
+      FunctionName: !Ref SecretSantaWorkerFunction
+      Enabled: true
+      BatchSize: 1
+      ScalingConfig:
+        MaximumConcurrency: !Ref SecretSantaMaxConcurrency
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+
+  SecretSantaEmailEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SecretSantaEmailsQueue.Arn
+      FunctionName: !Ref SecretSantaWorkerFunction
+      Enabled: true
+      BatchSize: 1
+      ScalingConfig:
+        MaximumConcurrency: !Ref SecretSantaMaxConcurrency
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+
+  SecretSantaJobsDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-secret-santa-jobs-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt SecretSantaJobsDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+  SecretSantaEmailsDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-secret-santa-emails-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt SecretSantaEmailsDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+  SecretSantaJobsAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-secret-santa-jobs-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt SecretSantaJobsQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 300
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+  SecretSantaEmailsAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-secret-santa-emails-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt SecretSantaEmailsQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 900
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
 
   PhotosWebSocketHandlerRole:
     Type: AWS::IAM::Role
@@ -2980,7 +3660,11 @@ Resources:
                   return False
               if not event_id or not token:
                   return False
-              url = f"{BACKEND_BASE_URL}/v1/events/{urllib.parse.quote(event_id)}"
+              if event_id.startswith('COLLECTION#'):
+                  collection_id = event_id.split('#', 2)[1]
+                  url = f"{BACKEND_BASE_URL}/v1/collections/{urllib.parse.quote(collection_id)}"
+              else:
+                  url = f"{BACKEND_BASE_URL}/v1/events/{urllib.parse.quote(event_id)}"
               req = urllib.request.Request(url, method='GET')
               req.add_header('Authorization', 'Bearer ' + token)
               try:
@@ -3178,6 +3862,161 @@ Resources:
       Code:
         S3Bucket: !Ref LambdaArtifactsBucket
         S3Key: !Ref PhotoDateResolverZipS3Key
+
+  CollectionDeletionWorker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-collection-deletion
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 900
+      Role: !GetAtt CollectionDeletionWorkerRole.Arn
+      Environment:
+        Variables:
+          BUCKET: !Ref EventsPhotosBucket
+          COVERS_BUCKET: !Ref EventsAssetsBucket
+          FAVORITES_TABLE: !Ref CollectionFavoritesTable
+          BACKEND_BASE_URL: !Sub http://${LoadBalancer.DNSName}
+          INTERNAL_SECRET_ARN: !Ref InternalBasicAuthSecret
+      Code:
+        ZipFile: |
+          import base64
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          import boto3
+          from boto3.dynamodb.conditions import Key
+
+          s3 = boto3.client('s3')
+          dynamodb = boto3.resource('dynamodb')
+          secrets = boto3.client('secretsmanager')
+
+          def _basic_auth():
+              secret = secrets.get_secret_value(SecretId=os.environ['INTERNAL_SECRET_ARN'])
+              value = secret.get('SecretString') or '{}'
+              data = json.loads(value)
+              raw = f"{data.get('username', '')}:{data.get('password', '')}"
+              return 'Basic ' + base64.b64encode(raw.encode()).decode()
+
+          def _delete_prefix(bucket, prefix):
+              while True:
+                  page = s3.list_objects_v2(Bucket=bucket, Prefix=prefix, MaxKeys=1000)
+                  keys = [{'Key': item['Key']} for item in page.get('Contents', [])]
+                  if not keys:
+                      return
+                  result = s3.delete_objects(Bucket=bucket, Delete={'Objects': keys, 'Quiet': True})
+                  if result.get('Errors'):
+                      raise RuntimeError('S3 collection object cleanup failed')
+
+          def _delete_favorites(collection_id):
+              table = dynamodb.Table(os.environ['FAVORITES_TABLE'])
+              for shard in range(16):
+                  shard_key = f"{collection_id}#{shard:02d}"
+                  exclusive_start_key = None
+                  while True:
+                      query = {
+                          'IndexName': 'byCollectionShard',
+                          'KeyConditionExpression': Key('collectionShardKey').eq(shard_key),
+                          'ProjectionExpression': 'userId, collectionId',
+                          'Limit': 100
+                      }
+                      if exclusive_start_key:
+                          query['ExclusiveStartKey'] = exclusive_start_key
+                      page = table.query(**query)
+                      with table.batch_writer() as batch:
+                          for item in page.get('Items', []):
+                              batch.delete_item(Key={
+                                  'userId': item['userId'],
+                                  'collectionId': item['collectionId']
+                              })
+                      exclusive_start_key = page.get('LastEvaluatedKey')
+                      if not exclusive_start_key:
+                          break
+
+          def _finalize(collection_id):
+              base = (os.environ.get('BACKEND_BASE_URL') or '').rstrip('/')
+              url = (base + '/internal/collections/'
+                     + urllib.parse.quote(collection_id, safe='') + '/deletion-complete')
+              request = urllib.request.Request(url, data=b'{}', method='POST')
+              request.add_header('Authorization', _basic_auth())
+              request.add_header('Content-Type', 'application/json')
+              with urllib.request.urlopen(request, timeout=840) as response:
+                  if int(getattr(response, 'status', 200)) >= 300:
+                      raise RuntimeError('collection cleanup finalization failed')
+
+          def handler(event, context):
+              failures = []
+              for record in event.get('Records', []):
+                  message_id = record.get('messageId')
+                  try:
+                      body = json.loads(record.get('body') or '{}')
+                      collection_id = str(body.get('collectionId') or '').strip()
+                      if not collection_id:
+                          raise ValueError('collectionId is required')
+                      _delete_prefix(os.environ['BUCKET'], 'colecciones/' + collection_id + '/')
+                      _delete_prefix(
+                          os.environ['COVERS_BUCKET'],
+                          'colecciones/' + collection_id + '/cover/'
+                      )
+                      _delete_favorites(collection_id)
+                      _finalize(collection_id)
+                  except Exception:
+                      failures.append({'itemIdentifier': message_id})
+              return {'batchItemFailures': failures}
+
+  CollectionDeletionEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt CollectionDeletionQueue.Arn
+      FunctionName: !Ref CollectionDeletionWorker
+      Enabled: true
+      BatchSize: 1
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      ScalingConfig:
+        MaximumConcurrency: 50
+
+  CollectionDeletionQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-collection-deletion-queue-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt CollectionDeletionQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 5
+      Threshold: 3600
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+  CollectionDeletionDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-collection-deletion-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt CollectionDeletionDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
 
   TournamentScoringQueueAgeAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -4106,6 +4945,14 @@ Outputs:
     Value: !GetAtt Service.Name
   EventsTableName:
     Value: !Ref EventsTable
+  CollectionsTableName:
+    Value: !Ref CollectionsTable
+  CollectionMembersTableName:
+    Value: !Ref CollectionMembersTable
+  CollectionFavoritesTableName:
+    Value: !Ref CollectionFavoritesTable
+  CollectionJoinAttemptsTableName:
+    Value: !Ref CollectionJoinAttemptsTable
   UsersTableName:
     Value: !Ref UsersTable
   InvitationsTableName:
@@ -4116,6 +4963,8 @@ Outputs:
     Value: !Ref CoverReservationsTable
   PhotosTableName:
     Value: !Ref PhotosTable
+  CollectionDeletionQueueUrl:
+    Value: !Ref CollectionDeletionQueue
   PhotoLikesTableName:
     Value: !Ref PhotoLikesTable
   PreferredNamesCacheTableName:

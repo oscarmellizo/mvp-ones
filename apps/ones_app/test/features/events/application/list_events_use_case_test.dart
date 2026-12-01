@@ -35,6 +35,7 @@ class _FakeEventsRepository implements EventsRepository {
     bool allowGuestInvites,
     List<String> frameIds, {
     bool includeTournament = false,
+    bool includeSecretSanta = false,
   }) async {
     throw UnimplementedError();
   }

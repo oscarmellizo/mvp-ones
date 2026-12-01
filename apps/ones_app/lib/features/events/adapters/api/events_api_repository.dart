@@ -57,9 +57,11 @@ class EventsApiRepository implements EventsRepository {
       throw StateError('Invalid event QR response');
     }
     return EventQrInfo(
-      urlLarge: (data['urlLarge'] as String?) ?? (data['urlLatest'] as String?) ?? '',
+      urlLarge:
+          (data['urlLarge'] as String?) ?? (data['urlLatest'] as String?) ?? '',
       urlSmall: data['urlSmall'] as String?,
-      urlLatest: (data['urlLatest'] as String?) ?? (data['urlLarge'] as String? ?? ''),
+      urlLatest:
+          (data['urlLatest'] as String?) ?? (data['urlLarge'] as String? ?? ''),
       hash: data['hash'] as String?,
     );
   }
@@ -86,9 +88,11 @@ class EventsApiRepository implements EventsRepository {
       throw StateError('Invalid ensure event QR response');
     }
     return EventQrInfo(
-      urlLarge: (data['urlLarge'] as String?) ?? (data['urlLatest'] as String?) ?? '',
+      urlLarge:
+          (data['urlLarge'] as String?) ?? (data['urlLatest'] as String?) ?? '',
       urlSmall: data['urlSmall'] as String?,
-      urlLatest: (data['urlLatest'] as String?) ?? (data['urlLarge'] as String? ?? ''),
+      urlLatest:
+          (data['urlLatest'] as String?) ?? (data['urlLarge'] as String? ?? ''),
       hash: data['hash'] as String?,
     );
   }
@@ -246,15 +250,17 @@ class EventsApiRepository implements EventsRepository {
 
   @override
   Future<List<EventGuest>> listEventGuests(String eventId) async {
-    print('🔍 listEventGuests: eventId=$eventId, Token available=${_idToken != null && _idToken!.isNotEmpty}');
+    print(
+        '🔍 listEventGuests: eventId=$eventId, Token available=${_idToken != null && _idToken!.isNotEmpty}');
     if (_idToken == null || _idToken!.isEmpty) {
       print('❌ listEventGuests: No token available, returning empty list');
       return const <EventGuest>[];
     }
-    
+
     try {
       final token = await _ensureFreshToken();
-      print('🔍 listEventGuests: Calling API with token=${token != null && token.isNotEmpty}');
+      print(
+          '🔍 listEventGuests: Calling API with token=${token != null && token.isNotEmpty}');
       final response = await _defaultApi(token).listEventGuests(id: eventId);
       final BuiltList<api.Guest>? items = response.data;
       final count = items?.length ?? 0;
@@ -298,20 +304,24 @@ class EventsApiRepository implements EventsRepository {
     return _listEventGuestsV2WithRetry(eventId, maxRetries: 2);
   }
 
-  Future<List<EventGuest>> _listEventGuestsV2WithRetry(String eventId, {int maxRetries = 2, int attempt = 0}) async {
-    print('🔍 listEventGuestsV2: Attempt ${attempt + 1}/$maxRetries, Token available=${_idToken != null && _idToken!.isNotEmpty}');
-    
+  Future<List<EventGuest>> _listEventGuestsV2WithRetry(String eventId,
+      {int maxRetries = 2, int attempt = 0}) async {
+    print(
+        '🔍 listEventGuestsV2: Attempt ${attempt + 1}/$maxRetries, Token available=${_idToken != null && _idToken!.isNotEmpty}');
+
     if (_idToken == null || _idToken!.isEmpty) {
-      print('❌ listEventGuestsV2: No token available, falling back to listEventGuests');
+      print(
+          '❌ listEventGuestsV2: No token available, falling back to listEventGuests');
       return listEventGuests(eventId);
     }
-    
+
     try {
       final token = await _ensureFreshToken();
       final response = await _defaultApi(token).listEventGuestsV2(id: eventId);
       final BuiltList<api.GuestV2>? items = response.data;
       final guestCount = items?.length ?? 0;
-      print('✅ listEventGuestsV2: Successfully loaded $guestCount guests on attempt ${attempt + 1}');
+      print(
+          '✅ listEventGuestsV2: Successfully loaded $guestCount guests on attempt ${attempt + 1}');
       return (items?.toList() ?? const <api.GuestV2>[])
           .map(
             (g) => EventGuest(
@@ -328,15 +338,17 @@ class EventsApiRepository implements EventsRepository {
         print('⚠️ listEventGuestsV2 401 body: ${e.response?.data}');
       }
       print('⚠️ listEventGuestsV2 failed on attempt ${attempt + 1}: $e');
-      
+
       // Retry on 401 errors (might be timing issues with token)
       if (attempt < maxRetries && e.toString().contains('401')) {
         print('🔄 listEventGuestsV2: Retrying after 500ms delay...');
         await Future.delayed(const Duration(milliseconds: 500));
-        return _listEventGuestsV2WithRetry(eventId, maxRetries: maxRetries, attempt: attempt + 1);
+        return _listEventGuestsV2WithRetry(eventId,
+            maxRetries: maxRetries, attempt: attempt + 1);
       }
-      
-      print('⚠️ listEventGuestsV2: Max retries reached, falling back to listEventGuests');
+
+      print(
+          '⚠️ listEventGuestsV2: Max retries reached, falling back to listEventGuests');
       return listEventGuests(eventId);
     }
   }
@@ -400,6 +412,7 @@ class EventsApiRepository implements EventsRepository {
     bool allowGuestInvites,
     List<String> frameIds, {
     bool includeTournament = false,
+    bool includeSecretSanta = false,
   }) async {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     final payload = <String, dynamic>{
@@ -413,6 +426,7 @@ class EventsApiRepository implements EventsRepository {
       'allowGuestInvites': allowGuestInvites,
       'frameIds': frameIds,
       'includeTournament': includeTournament,
+      'includeSecretSanta': includeSecretSanta,
     };
 
     final response = await dio.post(
@@ -488,19 +502,19 @@ class EventsApiRepository implements EventsRepository {
   Future<void> deleteEvent(String eventId) async {
     try {
       await _apiFactory.create(idToken: _idToken).dio.delete(
-        '/v1/events/$eventId',
-        options: Options(
-          extra: {
-            'secure': [
-              {
-                'type': 'http',
-                'scheme': 'bearer',
-                'name': 'bearerAuth',
-              }
-            ],
-          },
-        ),
-      );
+            '/v1/events/$eventId',
+            options: Options(
+              extra: {
+                'secure': [
+                  {
+                    'type': 'http',
+                    'scheme': 'bearer',
+                    'name': 'bearerAuth',
+                  }
+                ],
+              },
+            ),
+          );
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
         throw EventNotFoundException(eventId);

@@ -16,9 +16,11 @@ import com.ones.api.application.events.ports.CoverReservationsRepository;
 import com.ones.api.application.events.ports.ObjectStorage;
 import com.ones.api.application.events.ports.ObjectStoragePresigner;
 import com.ones.api.application.events.ports.SecretsProvider;
+import com.ones.api.application.photos.PhotoNotFoundException;
 import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.photos.Photo;
+import com.ones.api.domain.photos.PhotoOwner;
 
 @Service
 public class EventCoversService {
@@ -157,6 +159,45 @@ public class EventCoversService {
         return new GenerateCoverResult(coverId, url.toString(), expiresAt);
     }
 
+    public GenerateCoverResult generateCollectionPreview(
+            String ownerId,
+            String collectionName,
+            String description,
+            String type,
+            String size
+    ) {
+        String coverId = UUID.randomUUID().toString();
+        Instant now = Instant.now(clock);
+        String prompt = """
+                Create a warm, timeless photographic cover image for a shared photo collection.
+                Collection name: %s.
+                Collection theme: %s.
+                Collection category: %s.
+                Do not add text, letters, logos, borders, or watermarks.
+                """.formatted(
+                promptValue(collectionName),
+                promptValue(description),
+                promptValue(type));
+        String resolvedSize = (size == null || size.isBlank()) ? openAiImageSize : size.trim();
+
+        byte[] png;
+        try {
+            png = aiImagesClient.generatePng(loadOpenAiApiKey(), prompt, resolvedSize);
+        } catch (AiImageGenerationException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new AiImageGenerationException("Failed to generate collection cover", e);
+        }
+
+        String key = collectionTempKey(ownerId, coverId);
+        objectStorage.putPng(tempBucket, key, png);
+        previewsRepository.save(coverId, ownerId, now, tempBucket, key);
+        Instant expiresAt = now.plus(previewPresignTtlMinutes, ChronoUnit.MINUTES);
+        java.net.URL url = objectStoragePresigner.presignGet(
+                tempBucket, key, java.time.Duration.ofMinutes(previewPresignTtlMinutes));
+        return new GenerateCoverResult(coverId, url.toString(), expiresAt);
+    }
+
     public AcceptCoverResult accept(String ownerId, String coverId) {
         CoverPreviewsRepository.CoverPreview preview = previewsRepository.findById(coverId)
                 .filter(p -> ownerId.equals(p.ownerId()))
@@ -250,6 +291,66 @@ public class EventCoversService {
         );
 
         return new PresignUploadResult(url.toString(), key, expiresAt);
+    }
+
+    public PresignUploadResult presignCollectionUpload(String collectionId, String contentType) {
+        if (collectionId == null || collectionId.isBlank()) {
+            throw new IllegalArgumentException("Missing collectionId");
+        }
+        String ct = contentType == null ? "" : contentType.trim().toLowerCase();
+        if (!(ct.equals("image/png") || ct.equals("image/jpeg") || ct.equals("image/jpg"))) {
+            throw new IllegalArgumentException("Unsupported contentType: " + contentType);
+        }
+        String extension = ct.contains("png") ? ".png" : ".jpg";
+        String key = "tmp/collections/covers/uploads/" + collectionId.trim()
+                + "/" + UUID.randomUUID() + extension;
+        Instant now = Instant.now(clock);
+        Instant expiresAt = now.plus(previewPresignTtlMinutes, ChronoUnit.MINUTES);
+        java.net.URL url = objectStoragePresigner.presignPut(
+                tempBucket, key, java.time.Duration.ofMinutes(previewPresignTtlMinutes), ct);
+        return new PresignUploadResult(url.toString(), key, expiresAt);
+    }
+
+    public String consumeReservationAndCopyToCollection(
+            String ownerId,
+            String reservationId,
+            String collectionId
+    ) {
+        CoverReservationsRepository.CoverReservation reservation = reservationsRepository.findById(reservationId)
+                .filter(item -> ownerId.equals(item.ownerId()))
+                .orElseThrow(() -> new CoverReservationNotFoundException(reservationId));
+        Instant now = Instant.now(clock);
+        if (now.isAfter(reservation.expiresAt())) {
+            reservationsRepository.deleteById(reservationId);
+            throw new CoverReservationExpiredException(reservationId);
+        }
+        String destinationKey = collectionFinalKey(collectionId);
+        objectStorage.copy(reservation.tempBucket(), reservation.tempKey(), finalBucket, destinationKey);
+        try {
+            objectStorage.delete(reservation.tempBucket(), reservation.tempKey());
+        } catch (Exception ignored) {
+        }
+        reservationsRepository.deleteById(reservationId);
+        return destinationKey;
+    }
+
+    public String setCollectionCoverFromUpload(String collectionId, String uploadKey) {
+        if (collectionId == null || collectionId.isBlank()
+                || uploadKey == null || uploadKey.isBlank()) {
+            throw new IllegalArgumentException("collectionId and uploadKey are required");
+        }
+        String prefix = "tmp/collections/covers/uploads/" + collectionId.trim() + "/";
+        String normalizedKey = uploadKey.trim();
+        if (!normalizedKey.startsWith(prefix)) {
+            throw new IllegalArgumentException("uploadKey does not belong to collection");
+        }
+        String destinationKey = collectionFinalKey(collectionId);
+        objectStorage.copy(tempBucket, normalizedKey, finalBucket, destinationKey);
+        try {
+            objectStorage.delete(tempBucket, normalizedKey);
+        } catch (Exception ignored) {
+        }
+        return destinationKey;
     }
 
     public String setCoverFromUpload(Event event, String uploadKey) {
@@ -358,6 +459,42 @@ public class EventCoversService {
         );
         eventsRepository.save(updated);
         return destKey;
+    }
+
+    public String setCollectionCoverFromPhoto(
+            String requesterId,
+            String collectionId,
+            String photoId
+    ) {
+        if (requesterId == null || requesterId.isBlank()
+                || collectionId == null || collectionId.isBlank()
+                || photoId == null || photoId.isBlank()) {
+            throw new IllegalArgumentException("requesterId, collectionId, and photoId are required");
+        }
+        if (photosRepository == null) {
+            throw new IllegalStateException("Photo repository is not configured");
+        }
+
+        Photo photo = photosRepository.findById(photoId.trim())
+                .filter(item -> PhotoOwner.collection(collectionId).equals(item.getOwner()))
+                .filter(item -> item.isShared() || requesterId.equals(item.getGuestId()))
+                .orElseThrow(() -> new PhotoNotFoundException(photoId));
+
+        String sourceKey = photo.getS3KeyOriginal();
+        if ("ready".equalsIgnoreCase(photo.getStatus())) {
+            if (photo.getS3KeyMedium() != null && !photo.getS3KeyMedium().isBlank()) {
+                sourceKey = photo.getS3KeyMedium();
+            } else if (photo.getS3KeySmall() != null && !photo.getS3KeySmall().isBlank()) {
+                sourceKey = photo.getS3KeySmall();
+            }
+        }
+        if (sourceKey == null || sourceKey.isBlank()) {
+            throw new IllegalStateException("Photo has no S3 keys available");
+        }
+
+        String destinationKey = collectionFinalKey(collectionId);
+        objectStorage.copy(photosBucket, sourceKey.trim(), finalBucket, destinationKey);
+        return destinationKey;
     }
 
     private static String variantKeyFromOriginal(String originalKey, String suffix) {
@@ -530,8 +667,21 @@ public class EventCoversService {
         return "tmp/events/covers/" + ownerId + "/" + coverId + ".png";
     }
 
+    private static String collectionTempKey(String ownerId, String coverId) {
+        return "tmp/collections/covers/" + ownerId + "/" + coverId + ".png";
+    }
+
     private static String finalKey(String eventId) {
         return "events/" + eventId + "/cover/cover.png";
+    }
+
+    private static String collectionFinalKey(String collectionId) {
+        return "colecciones/" + collectionId.trim() + "/cover/cover.png";
+    }
+
+    private static String promptValue(String value) {
+        if (value == null || value.isBlank()) return "not specified";
+        return value.trim().replaceAll("[\\r\\n]+", " ");
     }
 
     public record GenerateCoverResult(String coverId, String previewUrl, Instant expiresAt) {

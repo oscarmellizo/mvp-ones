@@ -16,6 +16,7 @@ public record CreateEventRequest(
         List<String> inviteeEmails,
         Boolean allowGuestInvites,
         List<String> frameIds,
-        Boolean includeTournament
+        Boolean includeTournament,
+        Boolean includeSecretSanta
 ) {
 }

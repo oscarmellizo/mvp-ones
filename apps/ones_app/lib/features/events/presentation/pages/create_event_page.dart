@@ -61,6 +61,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
   String? _lastLanguage;
 
   static const Set<String> _createEventRequiredKeys = {
+    'create_event.secret_santa_title',
+    'create_event.secret_santa_enable',
+    'create_event.secret_santa_subtitle',
     'create_event.action_create',
     'create_event.allow_guest_invites',
     'create_event.cover_cancel',
@@ -144,6 +147,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
 
   bool _allowGuestInvites = true;
   bool _includeTournament = false;
+  bool _includeSecretSanta = false;
 
   List<String> _frameIds = const [];
 
@@ -1014,6 +1018,30 @@ class _CreateEventPageState extends State<CreateEventPage> {
                     ),
                   ),
                 ),
+                CreateEventFormSection(
+                  title: t.translate(
+                    'create_event.secret_santa_title',
+                    fallback: 'Amigo Secreto',
+                  ),
+                  child: SwitchListTile(
+                    key: const Key('create_event.secret_santa_complement'),
+                    contentPadding: EdgeInsets.zero,
+                    value: _includeSecretSanta,
+                    onChanged: (value) =>
+                        setState(() => _includeSecretSanta = value),
+                    title: Text(t.translate(
+                      'create_event.secret_santa_enable',
+                      fallback: 'Activar Amigo Secreto',
+                    )),
+                    subtitle: Text(
+                      t.translate(
+                        'create_event.secret_santa_subtitle',
+                        fallback:
+                            'Configura un intercambio privado dentro del evento.',
+                      ),
+                    ),
+                  ),
+                ),
                 if (!isKeyboardOpen) ...[
                   const SizedBox(height: 20),
                   SizedBox(
@@ -1026,7 +1054,8 @@ class _CreateEventPageState extends State<CreateEventPage> {
                         disabledBackgroundColor:
                             OnesColors.purpleMid.withOpacity(0.5),
                         shape: const RoundedRectangleBorder(
-                          borderRadius: const BorderRadius.all(Radius.circular(12)),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(12)),
                         ),
                       ),
                       onPressed: (controller.loading || !_isFormReady)
@@ -1124,6 +1153,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         _allowGuestInvites,
         _frameIds,
         includeTournament: _includeTournament,
+        includeSecretSanta: _includeSecretSanta,
       );
       if (!mounted || !context.mounted) return;
       if (_localImageBytes != null && _localImageBytes!.isNotEmpty) {

@@ -4,12 +4,26 @@ import 'package:provider/provider.dart';
 import '../../../../core/i18n/translations_service.dart';
 import '../../../../core/ui/ones_colors.dart';
 
+bool shouldShowEventPhotoActions({
+  required int tabIndex,
+  required bool tournamentEnabled,
+  required bool secretSantaEnabled,
+}) {
+  final tournamentIndex = tournamentEnabled ? 2 : null;
+  final secretSantaIndex = secretSantaEnabled
+      ? (tournamentEnabled ? 3 : 2)
+      : null;
+  return tabIndex != tournamentIndex && tabIndex != secretSantaIndex;
+}
+
 class EventDetailTabs extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
   final Key? galleryKey;
   final Key? detailsKey;
   final bool showTournament;
+  final bool showSecretSanta;
+  final int secretSantaIndex;
 
   const EventDetailTabs({
     super.key,
@@ -18,6 +32,8 @@ class EventDetailTabs extends StatelessWidget {
     this.galleryKey,
     this.detailsKey,
     this.showTournament = false,
+    this.showSecretSanta = false,
+    this.secretSantaIndex = 2,
   });
 
   @override
@@ -61,6 +77,19 @@ class EventDetailTabs extends StatelessWidget {
                 label: 'Torneo',
                 selected: index == 2,
                 onTap: () => onChanged(2),
+              ),
+            ),
+          ],
+          if (showSecretSanta) ...[
+            const SizedBox(width: 4),
+            Expanded(
+              child: _TabButton(
+                label: t.translate(
+                  'event_detail.tab_secret_santa',
+                  fallback: 'Amigo Secreto',
+                ),
+                selected: index == secretSantaIndex,
+                onTap: () => onChanged(secretSantaIndex),
               ),
             ),
           ],

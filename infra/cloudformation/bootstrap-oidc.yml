@@ -303,9 +303,11 @@ Resources:
                 Action:
                   - dynamodb:CreateTable
                   - dynamodb:UpdateTable
+                  - dynamodb:UpdateContinuousBackups
                   - dynamodb:UpdateTimeToLive
                   - dynamodb:DeleteTable
                   - dynamodb:DescribeTable
+                  - dynamodb:DescribeContinuousBackups
                   - dynamodb:DescribeTimeToLive
                   - dynamodb:ListTables
                   - dynamodb:ListTagsOfResource

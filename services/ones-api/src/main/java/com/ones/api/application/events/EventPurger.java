@@ -16,6 +16,7 @@ import com.ones.api.application.photos.ports.PhotoLikesRepository;
 import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.adapters.outbound.dynamodb.DynamoDbEventComplementsRepository;
 import com.ones.api.adapters.outbound.dynamodb.DynamoDbTournamentRepository;
+import com.ones.api.application.secret_santa.ports.SecretSantaRepository;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.photos.Photo;
 
@@ -36,6 +37,7 @@ public class EventPurger {
     private final ObjectStorage objectStorage;
     private final DynamoDbEventComplementsRepository complementsRepository;
     private final DynamoDbTournamentRepository tournamentRepository;
+    private final SecretSantaRepository secretSantaRepository;
 
     private final String photosBucket;
     private final String coversFinalBucket;
@@ -49,6 +51,7 @@ public class EventPurger {
             ObjectStorage objectStorage,
             DynamoDbEventComplementsRepository complementsRepository,
             DynamoDbTournamentRepository tournamentRepository,
+            SecretSantaRepository secretSantaRepository,
             @Value("${ones.s3.events.photos.bucket}") String photosBucket,
             @Value("${ones.s3.events.covers.final-bucket}") String coversFinalBucket
     ) {
@@ -59,8 +62,25 @@ public class EventPurger {
         this.objectStorage = objectStorage;
         this.complementsRepository = complementsRepository;
         this.tournamentRepository = tournamentRepository;
+        this.secretSantaRepository = secretSantaRepository;
         this.photosBucket = photosBucket;
         this.coversFinalBucket = coversFinalBucket;
+    }
+
+    public EventPurger(
+            EventsRepository eventsRepository,
+            PhotosRepository photosRepository,
+            PhotoLikesRepository photoLikesRepository,
+            InvitationsRepository invitationsRepository,
+            ObjectStorage objectStorage,
+            DynamoDbEventComplementsRepository complementsRepository,
+            DynamoDbTournamentRepository tournamentRepository,
+            String photosBucket,
+            String coversFinalBucket
+    ) {
+        this(eventsRepository, photosRepository, photoLikesRepository, invitationsRepository,
+                objectStorage, complementsRepository, tournamentRepository, null,
+                photosBucket, coversFinalBucket);
     }
 
     public EventPurger(
@@ -79,6 +99,7 @@ public class EventPurger {
         this.objectStorage = objectStorage;
         this.complementsRepository = null;
         this.tournamentRepository = null;
+        this.secretSantaRepository = null;
         this.photosBucket = photosBucket;
         this.coversFinalBucket = coversFinalBucket;
     }
@@ -118,6 +139,9 @@ public class EventPurger {
         invitationsRepository.deleteAllByEventId(event.getEventId());
         if (tournamentRepository != null) {
             tournamentRepository.deleteByEventId(event.getEventId());
+        }
+        if (secretSantaRepository != null) {
+            secretSantaRepository.deleteByEventId(event.getEventId());
         }
         if (complementsRepository != null) complementsRepository.deleteByEventId(event.getEventId());
         eventsRepository.deleteById(event.getEventId());

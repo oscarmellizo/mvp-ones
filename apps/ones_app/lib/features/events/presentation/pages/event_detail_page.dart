@@ -34,6 +34,7 @@ import '../../../photos/presentation/pages/photo_import_mobile_sheet.dart';
 import '../event_cover_urls_controller.dart';
 import '../../adapters/api/event_complements_api_repository.dart';
 import '../../../tournament/presentation/tournament_tab_page.dart';
+import '../../../secret_santa/presentation/secret_santa_tab_page.dart';
 import '../events_controller.dart';
 import '../widgets/gallery_grid_layout.dart';
 import '../widgets/event_detail_details_widgets.dart';
@@ -59,12 +60,14 @@ class EventDetailPage extends StatefulWidget {
   final String eventId;
   final String? initialPhotoId;
   final bool openTournamentTab;
+  final bool openSecretSantaTab;
 
   const EventDetailPage({
     super.key,
     required this.eventId,
     this.initialPhotoId,
     this.openTournamentTab = false,
+    this.openSecretSantaTab = false,
   });
 
   @override
@@ -74,6 +77,7 @@ class EventDetailPage extends StatefulWidget {
 class _EventDetailPageState extends State<EventDetailPage> {
   int _tabIndex = 0;
   bool _tournamentEnabled = false;
+  bool _secretSantaEnabled = false;
   final _searchController = TextEditingController();
   bool _openedInitialPhoto = false;
   bool _gallerySelecting = false;
@@ -86,6 +90,9 @@ class _EventDetailPageState extends State<EventDetailPage> {
     'event_detail.no_event',
     'event_detail.tab_gallery',
     'event_detail.tab_details',
+    'event_detail.action_back',
+    'event_detail.action_help',
+    'event_detail.action_invitations',
     'event_detail.no_photos',
     'event_detail.action_refresh',
     'event_detail.error_loading_gallery',
@@ -158,6 +165,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
     if (widget.openTournamentTab) {
       _tabIndex = 2;
       _tournamentEnabled = true;
+    } else if (widget.openSecretSantaTab) {
+      _tabIndex = 2;
     } else if (widget.initialPhotoId != null &&
         widget.initialPhotoId!.trim().isNotEmpty) {
       _tabIndex = 0;
@@ -233,17 +242,30 @@ class _EventDetailPageState extends State<EventDetailPage> {
       final enabled = complements.any(
         (item) => item['id'] == 'tournament' && item['enabled'] == true,
       );
+      final secretSanta = complements.any(
+        (item) => item['id'] == 'secret-santa' && item['enabled'] == true,
+      );
       if (!mounted) return;
       setState(() {
         _tournamentEnabled =
             enabled || tournamentEnabledHint || widget.openTournamentTab;
-        if (!_tournamentEnabled && _tabIndex == 2) _tabIndex = 1;
+        _secretSantaEnabled = secretSanta || widget.openSecretSantaTab;
+        if (widget.openSecretSantaTab && _secretSantaEnabled) {
+          _tabIndex = _tournamentEnabled ? 3 : 2;
+        } else if (!_tournamentEnabled &&
+            !_secretSantaEnabled &&
+            _tabIndex == 2) {
+          _tabIndex = 1;
+        }
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _tournamentEnabled = tournamentEnabledHint || widget.openTournamentTab;
-        if (!_tournamentEnabled && _tabIndex == 2) _tabIndex = 1;
+        _secretSantaEnabled = widget.openSecretSantaTab;
+        if (!_tournamentEnabled && !_secretSantaEnabled && _tabIndex == 2) {
+          _tabIndex = 1;
+        }
       });
     }
   }
@@ -296,9 +318,12 @@ class _EventDetailPageState extends State<EventDetailPage> {
 
           return Scaffold(
             backgroundColor: OnesColors.surfaceWarm,
-            floatingActionButton: _tabIndex == 2 && _tournamentEnabled
-                ? null
-                : AnimatedPadding(
+            floatingActionButton: shouldShowEventPhotoActions(
+              tabIndex: _tabIndex,
+              tournamentEnabled: _tournamentEnabled,
+              secretSantaEnabled: _secretSantaEnabled,
+            )
+                ? AnimatedPadding(
                     duration: const Duration(milliseconds: 200),
                     padding:
                         EdgeInsets.only(bottom: _gallerySelecting ? 68.0 : 0.0),
@@ -377,7 +402,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
                         ),
                       ],
                     ),
-                  ),
+                  )
+                : null,
             body: SafeArea(
               child: event == null
                   ? controller.selectedError == null
@@ -439,6 +465,9 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                       onChanged: (i) =>
                                           setState(() => _tabIndex = i),
                                       showTournament: _tournamentEnabled,
+                                      showSecretSanta: _secretSantaEnabled,
+                                      secretSantaIndex:
+                                          _tournamentEnabled ? 3 : 2,
                                       galleryKey: TutorialKeys.eventTabGallery,
                                       detailsKey: TutorialKeys.eventTabDetails,
                                     ),
@@ -480,31 +509,45 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                                 'tournament:${widget.eventId}'),
                                             eventId: widget.eventId,
                                           )
-                                        : Padding(
-                                            padding: EdgeInsets.symmetric(
-                                                horizontal: horizontalPadding),
-                                            child: _DetailsTab(
-                                              eventId: event.id,
-                                              reloadComplements: (enabled) =>
-                                                  _loadEventComplements(
-                                                tournamentEnabledHint: enabled,
+                                        : _secretSantaEnabled &&
+                                                _tabIndex ==
+                                                    (_tournamentEnabled ? 3 : 2)
+                                            ? SecretSantaTabPage(
+                                                key: ValueKey(
+                                                    'secret-santa:${widget.eventId}:${auth.user?.userId}'),
+                                                eventId: widget.eventId,
+                                                ownerId: event.ownerId,
+                                                currentUserId:
+                                                    auth.user?.userId ?? '',
+                                              )
+                                            : Padding(
+                                                padding: EdgeInsets.symmetric(
+                                                    horizontal:
+                                                        horizontalPadding),
+                                                child: _DetailsTab(
+                                                  eventId: event.id,
+                                                  reloadComplements:
+                                                      (enabled) =>
+                                                          _loadEventComplements(
+                                                    tournamentEnabledHint:
+                                                        enabled,
+                                                  ),
+                                                  coverKey: event.coverKey,
+                                                  title: event.title,
+                                                  eventType: event.objective,
+                                                  startAt: event.startAt,
+                                                  endAt: event.endAt,
+                                                  location: event.location,
+                                                  frameIds: event.frameIds,
+                                                  isOwner: auth.user?.userId ==
+                                                      event.ownerId,
+                                                  allowGuestInvites:
+                                                      event.allowGuestInvites,
+                                                  inviteLinkEnabled:
+                                                      event.inviteLinkEnabled,
+                                                  eventCode: event.eventCode,
+                                                ),
                                               ),
-                                              coverKey: event.coverKey,
-                                              title: event.title,
-                                              eventType: event.objective,
-                                              startAt: event.startAt,
-                                              endAt: event.endAt,
-                                              location: event.location,
-                                              frameIds: event.frameIds,
-                                              isOwner: auth.user?.userId ==
-                                                  event.ownerId,
-                                              allowGuestInvites:
-                                                  event.allowGuestInvites,
-                                              inviteLinkEnabled:
-                                                  event.inviteLinkEnabled,
-                                              eventCode: event.eventCode,
-                                            ),
-                                          ),
                               ),
                             ),
                           ],
@@ -553,8 +596,6 @@ class _GalleryTabState extends State<_GalleryTab> {
   bool _selecting = false;
   final Set<String> _selectedIds = {};
   bool _selectionTutorialShown = false;
-
-  final Set<String> _cleanupUploadPhotoIds = {};
 
   final ScrollController _gridScrollController = ScrollController();
 
@@ -708,9 +749,6 @@ class _GalleryTabState extends State<_GalleryTab> {
       setState(() {
         _selecting = false;
         _selectedIds.clear();
-        if (eventChanged) {
-          _cleanupUploadPhotoIds.clear();
-        }
         _badgeColorByIdentity.clear();
         _nextBadgeColorIndex = 0;
         _guestsFuture =
@@ -1196,28 +1234,13 @@ class _GalleryTabState extends State<_GalleryTab> {
       localById[it.photoId] = it;
     }
 
-    final doneLocal = <String>[];
-    for (final it in localActive) {
-      final pid = it.photoId.trim();
-      if (pid.isEmpty) continue;
-      final remote = remoteById[pid];
-      if (remote == null) continue;
-      final status = remote.status.trim().toLowerCase();
-      final hasThumb =
-          remote.smallUrl != null && remote.smallUrl!.trim().isNotEmpty;
-      if ((status == 'ready' || hasThumb) &&
-          !_cleanupUploadPhotoIds.contains(pid)) {
-        doneLocal.add(pid);
-      }
-    }
-    if (doneLocal.isNotEmpty) {
+    if (localActive.isNotEmpty && remoteItems.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        for (final pid in doneLocal) {
-          if (_cleanupUploadPhotoIds.contains(pid)) continue;
-          _cleanupUploadPhotoIds.add(pid);
-          uploader.markDoneByPhotoId(eventId: widget.eventId, photoId: pid);
-        }
+        unawaited(uploader.reconcileReadyPhotos(
+          eventId: widget.eventId,
+          photos: remoteItems,
+        ));
       });
     }
 
@@ -1371,7 +1394,8 @@ class _GalleryTabState extends State<_GalleryTab> {
                             horizontal: 8, vertical: 6),
                         decoration: BoxDecoration(
                           color: OnesColors.white,
-                          borderRadius: const BorderRadius.all(Radius.circular(12)),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(12)),
                         ),
                         child:
                             _buildTopSelectionActionsBar(context, controller),
@@ -1909,7 +1933,8 @@ class _GalleryTabState extends State<_GalleryTab> {
                               ),
                             );
                           },
-                          borderRadius: const BorderRadius.all(Radius.circular(12)),
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(12)),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -3302,7 +3327,8 @@ class _DetailsTabState extends State<_DetailsTab> {
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 12),
                                   shape: const RoundedRectangleBorder(
-                                    borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                    borderRadius: const BorderRadius.all(
+                                        Radius.circular(12)),
                                   ),
                                 ),
                                 onPressed: canUseLink ? onCopy : null,
@@ -3327,7 +3353,8 @@ class _DetailsTabState extends State<_DetailsTab> {
                                     padding: const EdgeInsets.symmetric(
                                         vertical: 12),
                                     shape: const RoundedRectangleBorder(
-                                      borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                      borderRadius: const BorderRadius.all(
+                                          Radius.circular(12)),
                                     ),
                                   ),
                                   onPressed: canUseLink

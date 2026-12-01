@@ -29,7 +29,7 @@ class CreateEventUseCaseTest {
         Instant endAt = Instant.parse("2025-01-01T22:00:00Z");
         Event created = useCase.execute(
                 "user-123", "Hello", "birthday", "San Jose, CR", startAt, endAt,
-                null, List.of(), true, List.of(), false);
+                null, List.of(), true, List.of(), false, false);
 
         assertNotNull(created.getEventId());
         assertNotNull(created.getEventCode());
@@ -56,7 +56,7 @@ class CreateEventUseCaseTest {
                 "user-123", "Hello", "birthday", "San Jose, CR",
                 Instant.parse("2025-01-01T18:00:00Z"),
                 Instant.parse("2025-01-01T22:00:00Z"),
-                null, List.of(), true, List.of(), true);
+                null, List.of(), true, List.of(), true, false);
 
         verify(complements).setEnabled(created.getEventId(), "user-123", "tournament", true);
     }
