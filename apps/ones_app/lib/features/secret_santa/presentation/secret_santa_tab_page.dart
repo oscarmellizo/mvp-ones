@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/i18n/translations_service.dart';
 import '../../../core/ui/ones_colors.dart';
@@ -35,6 +36,8 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     'secret_santa.currency',
     'secret_santa.delivery_date',
     'secret_santa.delivery_time',
+    'secret_santa.date_label',
+    'secret_santa.time_label',
     'secret_santa.time_zone',
     'secret_santa.delivery_location',
     'secret_santa.save_conditions',
@@ -413,35 +416,225 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
 
   Widget _conditions() {
     final game = _game!;
-    final rows = <String>[
-      '${_tr('secret_santa.minimum_budget', 'Suggested minimum')}: ${game['minBudget'] ?? _budget.text} ${game['currency'] ?? _currency.text}',
-      '${_tr('secret_santa.delivery_date', 'Date')}: ${game['deliveryDate'] ?? _date.text}',
-      '${_tr('secret_santa.delivery_time', 'Time')}: ${game['deliveryTime'] ?? _time.text} (${game['deliveryTimeZone'] ?? _timeZone.text})',
-      '${_tr('secret_santa.delivery_location', 'Location')}: ${game['deliveryLocation'] ?? _location.text}',
-    ];
+    final language = context.read<TranslationsService>().getCurrentLanguage();
+    final locale = switch (language) {
+      'es' => 'es_CO',
+      'pt' => 'pt_BR',
+      _ => 'en_US',
+    };
+    final currency =
+        (game['currency']?.toString() ?? _currency.text).toUpperCase();
+    final rawBudget = game['minBudget']?.toString() ?? _budget.text;
+    final amount = num.tryParse(rawBudget);
+    final budget = amount == null
+        ? '$rawBudget $currency'.trim()
+        : '${NumberFormat.decimalPattern(locale).format(amount)} $currency';
+    final rawDate = game['deliveryDate']?.toString() ?? _date.text;
+    final parsedDate = DateTime.tryParse(rawDate);
+    final date = parsedDate == null
+        ? rawDate
+        : language == 'en'
+            ? '${parsedDate.month}/${parsedDate.day}/${parsedDate.year}'
+            : '${parsedDate.day.toString().padLeft(2, '0')}/${parsedDate.month.toString().padLeft(2, '0')}/${parsedDate.year}';
+    final rawTime = game['deliveryTime']?.toString() ?? _time.text;
+    final time = rawTime.length >= 5 ? rawTime.substring(0, 5) : rawTime;
+    final timeZone = game['deliveryTimeZone']?.toString() ?? _timeZone.text;
+    final location =
+        game['deliveryLocation']?.toString().trim() ?? _location.text.trim();
+    final theme = Theme.of(context);
+
     return Card(
+      margin: EdgeInsets.zero,
       color: OnesColors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(22),
+        side: BorderSide(color: OnesColors.black.withValues(alpha: 0.06)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(_tr('secret_santa.conditions', 'Exchange conditions'),
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            ...rows.map((row) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Text(row),
-                )),
-            const SizedBox(height: 6),
-            Text(
-              _tr('secret_santa.suggested_minimum_note',
-                  'This amount is a suggested minimum, not a required purchase.'),
-              style: const TextStyle(color: Colors.black54),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: OnesColors.surfaceWarm,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: const Icon(
+                    Icons.card_giftcard_outlined,
+                    color: OnesColors.purpleMid,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _tr(
+                      'secret_santa.conditions',
+                      'Condiciones del intercambio',
+                    ),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: OnesColors.surfaceWarm,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.payments_outlined,
+                    color: OnesColors.purpleMid,
+                    size: 25,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _tr('secret_santa.minimum_budget', 'Mínimo sugerido'),
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: OnesColors.black.withValues(alpha: 0.62),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          budget,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: _conditionDetail(
+                    icon: Icons.calendar_today_outlined,
+                    label: _tr('secret_santa.date_label', 'Fecha'),
+                    value: date,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _conditionDetail(
+                    icon: Icons.schedule_outlined,
+                    label: _tr('secret_santa.time_label', 'Hora'),
+                    value: time,
+                    supporting: timeZone,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            _conditionDetail(
+              icon: Icons.place_outlined,
+              label: _tr('secret_santa.delivery_location', 'Lugar de entrega'),
+              value: location.isEmpty ? '—' : location,
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: OnesColors.surfaceWarm.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 18,
+                    color: OnesColors.black.withValues(alpha: 0.55),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _tr(
+                        'secret_santa.suggested_minimum_note',
+                        'El valor es un mínimo sugerido, no una compra obligatoria.',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: OnesColors.black.withValues(alpha: 0.68),
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _conditionDetail({
+    required IconData icon,
+    required String label,
+    required String value,
+    String? supporting,
+  }) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 19, color: OnesColors.purpleMid),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: OnesColors.black.withValues(alpha: 0.58),
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.25,
+                ),
+              ),
+              if (supporting != null && supporting.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  supporting,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: OnesColors.black.withValues(alpha: 0.58),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -554,9 +747,33 @@ class _SecretSantaTabPageState extends State<SecretSantaTabPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(_tr('secret_santa.title', 'Secret Santa'),
-            style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 8),
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: OnesColors.white,
+                borderRadius: BorderRadius.circular(15),
+              ),
+              child: const Icon(
+                Icons.card_giftcard_outlined,
+                color: OnesColors.purpleMid,
+                size: 25,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                _tr('secret_santa.title', 'Amigo Secreto'),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         if (isDrawing)
           Card(
             child: ListTile(
