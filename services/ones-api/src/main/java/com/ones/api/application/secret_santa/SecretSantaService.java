@@ -313,7 +313,7 @@ public class SecretSantaService {
 
     public Map<String, Integer> notificationSummary(String eventId, String requesterId) {
         SecretSantaGame game = requireOwner(eventId, requesterId);
-        return game.currentDrawId() == null
+        return game.currentDrawId() == null || game.status() != SecretSantaGame.Status.DRAWN
                 ? Map.of()
                 : repository.notificationSummary(eventId, game.currentDrawId());
     }

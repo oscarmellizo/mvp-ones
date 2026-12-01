@@ -1550,6 +1550,26 @@
     "en": "Draw {version} completed.",
     "pt": "Sorteio {version} concluido."
   },
+  "secret_santa.result_heading": {
+    "es": "Tu amigo secreto es",
+    "en": "Your Secret Santa is",
+    "pt": "Seu amigo secreto e"
+  },
+  "secret_santa.result_privacy_note": {
+    "es": "Este resultado es privado. Guárdalo en secreto hasta el intercambio.",
+    "en": "This result is private. Keep it secret until the exchange.",
+    "pt": "Este resultado e privado. Mantenha-o em segredo ate a troca."
+  },
+  "secret_santa.participants_load_error": {
+    "es": "No pudimos cargar los participantes. Reintenta antes de editar la selección.",
+    "en": "We could not load participants. Retry before editing the selection.",
+    "pt": "Nao foi possivel carregar os participantes. Tente novamente antes de editar a selecao."
+  },
+  "secret_santa.refresh_error": {
+    "es": "No pudimos actualizar el estado; volveremos a intentarlo.",
+    "en": "We could not refresh the status; we will retry.",
+    "pt": "Nao foi possivel atualizar o estado; tentaremos novamente."
+  },
   "secret_santa.no_result": {
     "es": "No hay sorteo disponible.",
     "en": "No draw is available.",

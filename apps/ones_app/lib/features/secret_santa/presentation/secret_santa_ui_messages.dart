@@ -35,6 +35,13 @@ const Map<String, String> secretSantaSpanishFallbacks = {
   'secret_santa.new_version': 'Nueva versión',
   'secret_santa.processing': 'El sorteo se está procesando de forma segura.',
   'secret_santa.draw_completed': 'Sorteo {version} completado.',
+  'secret_santa.result_heading': 'Tu amigo secreto es',
+  'secret_santa.result_privacy_note':
+      'Este resultado es privado. Guárdalo en secreto hasta el intercambio.',
+  'secret_santa.participants_load_error':
+      'No pudimos cargar los participantes. Reintenta antes de editar la selección.',
+  'secret_santa.refresh_error':
+      'No pudimos actualizar el estado; volveremos a intentarlo.',
   'secret_santa.no_result': 'No hay sorteo disponible.',
   'secret_santa.retry_error':
       'No se pudo iniciar el sorteo. Revisa la selección y los correos.',

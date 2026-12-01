@@ -10,7 +10,7 @@ import 'package:ones_app/features/secret_santa/presentation/secret_santa_ui_mess
 
 class _FakeTranslationsService extends TranslationsService {
   _FakeTranslationsService()
-    : super(OnesApiClient(basePathOverride: 'http://localhost:0'));
+      : super(OnesApiClient(basePathOverride: 'http://localhost:0'));
 
   @override
   String translate(String key, {String? fallback}) {
@@ -140,13 +140,22 @@ void main() {
       secretSantaSpanishFallbacks['secret_santa.conditions'],
       'Condiciones del intercambio',
     );
+    expect(
+      secretSantaSpanishFallbacks['secret_santa.result_heading'],
+      'Tu amigo secreto es',
+    );
+    expect(
+      secretSantaSpanishFallbacks['secret_santa.result_privacy_note'],
+      'Este resultado es privado. Guárdalo en secreto hasta el intercambio.',
+    );
     final permissionError = DioException(
       requestOptions: request,
       response: Response(
         requestOptions: request,
         statusCode: 500,
         data: {
-          'message': 'AccessDeniedException: not authorized to perform BatchWriteItem',
+          'message':
+              'AccessDeniedException: not authorized to perform BatchWriteItem',
         },
       ),
     );

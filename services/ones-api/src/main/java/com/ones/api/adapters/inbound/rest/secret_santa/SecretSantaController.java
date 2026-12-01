@@ -10,6 +10,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -26,6 +28,7 @@ import com.ones.api.adapters.inbound.rest.AuthClaims;
 import com.ones.api.application.complements.EventComplementsService;
 import com.ones.api.application.events.GetEventUseCase;
 import com.ones.api.application.secret_santa.SecretSantaService;
+import com.ones.api.application.secret_santa.SecretSantaConflictException;
 import com.ones.api.application.secret_santa.SecretSantaService.SecretSantaMemberProfile;
 import com.ones.api.application.events.EventForbiddenException;
 import com.ones.api.domain.events.Event;
@@ -36,6 +39,8 @@ import com.ones.api.domain.secret_santa.SecretSantaParticipant;
 @RestController
 @RequestMapping("/v1/events/{eventId}/secret-santa")
 public class SecretSantaController {
+
+    private static final Logger log = LoggerFactory.getLogger(SecretSantaController.class);
 
     private final SecretSantaService service;
     private final GetEventUseCase getEvent;
@@ -56,17 +61,28 @@ public class SecretSantaController {
         Event event = requireEvent(auth, eventId);
         SecretSantaGame game = service.getGame(eventId);
         if (event.getOwnerId().equals(auth.getName())) {
-            boolean selected = game.selectionGeneration() != null
-                    && service.selectedParticipants(eventId, auth.getName()).stream()
-                            .anyMatch(p -> p.userId().equals(auth.getName()));
-            PersonalResult own = selected && game.status() == SecretSantaGame.Status.DRAWN
-                    ? result(eventId, auth.getName())
-                    : null;
+            List<SecretSantaParticipant> selected = game.status() == SecretSantaGame.Status.OPEN
+                    ? service.selectedParticipants(eventId, auth.getName())
+                    : List.of();
+            PersonalResult own = null;
+            Map<String, Integer> notifications = Map.of();
+            if (game.status() == SecretSantaGame.Status.DRAWN) {
+                try {
+                    own = result(eventId, auth.getName());
+                } catch (SecretSantaConflictException ignored) {
+                    // The owner may not be participating in the draw.
+                }
+                try {
+                    notifications = service.notificationSummary(eventId, auth.getName());
+                } catch (RuntimeException e) {
+                    log.warn("Secret Santa notification summary unavailable eventId={}", eventId, e);
+                }
+            }
             return new OwnerView(
                     toGame(game),
-                    service.selectedParticipants(eventId, auth.getName()),
+                    selected,
                     own,
-                    service.notificationSummary(eventId, auth.getName()));
+                    notifications);
         }
         var member = service.memberView(eventId, auth.getName());
         return new MemberView(
