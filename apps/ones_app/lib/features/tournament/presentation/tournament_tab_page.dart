@@ -109,14 +109,10 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
           .toList();
       for (final match in matches) {
         final id = match['id'] as String;
-        if (match['homeGoals'] != null) {
-          _controller(_actualHomeScores, id).text =
-              match['homeGoals'].toString();
-        }
-        if (match['awayGoals'] != null) {
-          _controller(_actualAwayScores, id).text =
-              match['awayGoals'].toString();
-        }
+        _controller(_actualHomeScores, id).text =
+            match['homeGoals']?.toString() ?? '';
+        _controller(_actualAwayScores, id).text =
+            match['awayGoals']?.toString() ?? '';
       }
       final shouldLoadParticipants =
           value['owner'] == true || value['forecastsRevealed'] == true;
@@ -480,6 +476,63 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     }
   }
 
+  Future<void> _resetMatch(Map<String, dynamic> match) async {
+    final id = match['id'] as String;
+    final resetKnockoutFixtures = match['phase'] == 'ROUND_ROBIN' &&
+        _matches.any(
+          (item) =>
+              item['phase'] != 'ROUND_ROBIN' &&
+              (item['status'] != 'PENDING' ||
+                  item['homeTeamId'] != null ||
+                  item['awayTeamId'] != null ||
+                  item['homeGoals'] != null ||
+                  item['awayGoals'] != null ||
+                  item['penaltyWinnerTeamId'] != null),
+        );
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Reiniciar partido'),
+            content: Text(
+              resetKnockoutFixtures
+                  ? 'Se borrará este marcador y también los resultados y cruces '
+                      'de la final y el tercer puesto. El partido quedará como '
+                      'no iniciado.'
+                  : 'Se borrará el marcador y el partido quedará como no '
+                      'iniciado. Los pronósticos guardados se conservarán.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Reiniciar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return;
+
+    setState(() => _busy = true);
+    try {
+      await _api!.resetMatch(
+        widget.eventId,
+        id,
+        confirmKnockoutReset: resetKnockoutFixtures,
+      );
+      _editingResults.remove(id);
+      _penaltyWinners.remove(id);
+      await _load();
+    } catch (e) {
+      _toast('No se pudo reiniciar el partido: ${_actionError(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   void _toast(String value) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -529,6 +582,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final owner = _view?['owner'] == true;
     final groupStatus =
         (state['groupPredictionPeriod'] as Map?)?['status'] ?? 'NOT_STARTED';
+    final predictionRegistrationOpen = _predictionRegistrationOpen(state);
     final teams = _teams;
     final matches = _matches;
     final projected = _projectedTable(teams, matches);
@@ -549,7 +603,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                 if (owner) _delegatesCard(),
                 _managerControls(groupStatus.toString(), state),
                 if (_needsTieBreak(state)) _tieBreakCard(state),
-                _matchesCard(matches, manager),
+                _matchesCard(matches, manager, predictionRegistrationOpen),
               ],
               if (teams.length == 4) ...[
                 _standingsCard(_view?['standings'], projected),
@@ -803,7 +857,19 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     }
   }
 
-  Widget _matchesCard(List<Map<String, dynamic>> matches, bool manager) {
+  bool _predictionRegistrationOpen(Map<String, dynamic> state) {
+    final groupStatus =
+        (state['groupPredictionPeriod'] as Map?)?['status']?.toString();
+    final knockoutStatus =
+        (state['knockoutPredictionPeriod'] as Map?)?['status']?.toString();
+    return groupStatus == 'OPEN' || knockoutStatus == 'OPEN';
+  }
+
+  Widget _matchesCard(
+    List<Map<String, dynamic>> matches,
+    bool manager,
+    bool predictionRegistrationOpen,
+  ) {
     final theme = Theme.of(context);
     final finished =
         matches.where((match) => match['status'] == 'FINISHED').length;
@@ -815,6 +881,23 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (manager && predictionRegistrationOpen)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.tertiaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'Cierra la inscripción de pronósticos para cargar o '
+                  'corregir resultados reales.',
+                  style: TextStyle(
+                    color: theme.colorScheme.onTertiaryContainer,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -921,14 +1004,18 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
               )
             else
               for (var i = 0; i < matches.length; i++)
-                _matchRow(matches[i], manager),
+                _matchRow(matches[i], manager, predictionRegistrationOpen),
           ],
         ),
       ),
     );
   }
 
-  Widget _matchRow(Map<String, dynamic> match, bool manager) {
+  Widget _matchRow(
+    Map<String, dynamic> match,
+    bool manager,
+    bool predictionRegistrationOpen,
+  ) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final id = match['id'] as String;
@@ -936,13 +1023,25 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final away = _teamName(match['awayTeamId']);
     final status = match['status']?.toString() ?? 'PENDING';
     final editing = _editingResults.contains(id);
-    final canEditResult = manager && (status == 'IN_PROGRESS' || editing);
+    final canEditResult = manager &&
+        !predictionRegistrationOpen &&
+        (status == 'IN_PROGRESS' || editing);
     final canStart = manager && status == 'PENDING' && home != 'Por definir';
-    final isFinished = status == 'FINISHED' && !editing;
+    final isFinished =
+        status == 'FINISHED' && (!editing || predictionRegistrationOpen);
+    final canFinish = manager &&
+        !predictionRegistrationOpen &&
+        (status == 'IN_PROGRESS' || editing);
+    final canCorrect = manager &&
+        !predictionRegistrationOpen &&
+        status == 'FINISHED' &&
+        !editing;
+    final canReset = manager && status != 'PENDING' && !editing;
     final scoreTied =
         _actualHomeScores[id]?.text == _actualAwayScores[id]?.text &&
             _actualHomeScores[id]?.text.isNotEmpty == true;
     final needsPenaltyWinner = manager &&
+        !predictionRegistrationOpen &&
         status == 'IN_PROGRESS' &&
         match['phase'] != 'ROUND_ROBIN' &&
         scoreTied;
@@ -1123,9 +1222,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                 ),
               ),
             ],
-            if (canStart ||
-                (manager && (status == 'IN_PROGRESS' || editing)) ||
-                (manager && status == 'FINISHED' && !editing)) ...[
+            if (canStart || canFinish || canCorrect || canReset || editing) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -1138,7 +1235,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                       icon: const Icon(Icons.play_arrow_rounded),
                       label: const Text('Iniciar partido'),
                     ),
-                  if (manager && (status == 'IN_PROGRESS' || editing))
+                  if (canFinish)
                     FilledButton.icon(
                       onPressed: _busy ? null : () => _finishMatch(match),
                       icon: Icon(
@@ -1150,7 +1247,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                         editing ? 'Guardar corrección' : 'Finalizar partido',
                       ),
                     ),
-                  if (manager && status == 'FINISHED' && !editing)
+                  if (canCorrect)
                     TextButton.icon(
                       onPressed: () => setState(() {
                         _editingResults.add(id);
@@ -1162,7 +1259,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                       icon: const Icon(Icons.edit_outlined),
                       label: const Text('Corregir resultado'),
                     ),
-                  if (manager && editing)
+                  if (editing)
                     TextButton(
                       onPressed: () => setState(() {
                         _editingResults.remove(id);
@@ -1172,6 +1269,12 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                             match['awayGoals']?.toString() ?? '';
                       }),
                       child: const Text('Cancelar'),
+                    ),
+                  if (canReset)
+                    TextButton.icon(
+                      onPressed: _busy ? null : () => _resetMatch(match),
+                      icon: const Icon(Icons.restart_alt_rounded),
+                      label: const Text('Reiniciar partido'),
                     ),
                 ],
               ),
