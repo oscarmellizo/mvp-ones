@@ -44,19 +44,30 @@ class PredictionResultSummary extends StatelessWidget {
         explanation = 'Ambos marcadores coinciden.';
         explanationIcon = Icons.check_circle_rounded;
         break;
-      case PredictionFeedbackType.partialScore:
+      case PredictionFeedbackType.winnerAndGoals:
         explanationColor = Colors.green.shade700;
         final correctSide = feedback.homeScoreCorrect == true
             ? predictedHomeName
             : predictedAwayName;
-        explanation =
-            'Acierto parcial: coincidieron los goles de $correctSide.';
+        explanation = 'Ganador y goles de $correctSide acertados.';
         explanationIcon = Icons.check_circle_rounded;
         break;
-      case PredictionFeedbackType.correctOutcome:
+      case PredictionFeedbackType.winnerOnly:
+        explanationColor = colors.primary;
+        explanation = 'Acertaste el ganador; ninguno de los goles: 3 puntos.';
+        explanationIcon = Icons.emoji_events_outlined;
+        break;
+      case PredictionFeedbackType.goalsOnly:
+        explanationColor = Colors.green.shade700;
+        final correctSide = feedback.homeScoreCorrect == true
+            ? predictedHomeName
+            : predictedAwayName;
+        explanation = 'Solo coincidieron los goles de $correctSide.';
+        explanationIcon = Icons.adjust_rounded;
+        break;
+      case PredictionFeedbackType.correctDrawNoPoints:
         explanationColor = colors.onSurfaceVariant;
-        explanation =
-            'Coincidió el ganador o el empate, pero ningún gol: 0 puntos.';
+        explanation = 'Acertaste el empate, pero no los goles: 0 puntos.';
         explanationIcon = Icons.info_outline_rounded;
         break;
       case PredictionFeedbackType.missed:

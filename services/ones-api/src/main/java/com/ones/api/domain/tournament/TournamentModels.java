@@ -95,6 +95,8 @@ public final class TournamentModels {
             int points,
             int exactCount,
             int fivePointCount,
+            int threePointCount,
+            int twoPointCount,
             long scoredVersion,
             long version,
             Instant updatedAt
@@ -131,6 +133,8 @@ public final class TournamentModels {
             int points,
             int exactCount,
             int fivePointCount,
+            int threePointCount,
+            int twoPointCount,
             int place
     ) {
     }

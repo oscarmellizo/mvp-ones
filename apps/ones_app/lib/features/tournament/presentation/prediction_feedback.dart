@@ -3,8 +3,10 @@ enum PredictionFeedbackType {
   missing,
   incomplete,
   exact,
-  partialScore,
-  correctOutcome,
+  winnerAndGoals,
+  winnerOnly,
+  goalsOnly,
+  correctDrawNoPoints,
   missed,
   fixtureMismatch,
 }
@@ -62,18 +64,39 @@ class PredictionFeedback {
         pointsAwarded: 10,
       );
     }
-    if (homeCorrect || awayCorrect) {
+    final anyGoalCorrect = homeCorrect || awayCorrect;
+    final predictedOutcome = _outcome(predictedHome, predictedAway);
+    final actualOutcome = _outcome(actualHome, actualAway);
+    final winnerCorrect =
+        actualOutcome != 0 && predictedOutcome == actualOutcome;
+
+    if (winnerCorrect && anyGoalCorrect) {
       return PredictionFeedback(
-        PredictionFeedbackType.partialScore,
+        PredictionFeedbackType.winnerAndGoals,
         homeScoreCorrect: homeCorrect,
         awayScoreCorrect: awayCorrect,
         pointsAwarded: 5,
       );
     }
-    if (_outcome(predictedHome, predictedAway) ==
-        _outcome(actualHome, actualAway)) {
+    if (winnerCorrect) {
       return const PredictionFeedback(
-        PredictionFeedbackType.correctOutcome,
+        PredictionFeedbackType.winnerOnly,
+        homeScoreCorrect: false,
+        awayScoreCorrect: false,
+        pointsAwarded: 3,
+      );
+    }
+    if (anyGoalCorrect) {
+      return PredictionFeedback(
+        PredictionFeedbackType.goalsOnly,
+        homeScoreCorrect: homeCorrect,
+        awayScoreCorrect: awayCorrect,
+        pointsAwarded: 2,
+      );
+    }
+    if (predictedOutcome == 0 && actualOutcome == 0) {
+      return const PredictionFeedback(
+        PredictionFeedbackType.correctDrawNoPoints,
         homeScoreCorrect: false,
         awayScoreCorrect: false,
         pointsAwarded: 0,

@@ -278,6 +278,8 @@ public class TournamentService {
                 0,
                 0,
                 0,
+                0,
+                0,
                 -1,
                 previous == null ? 1 : previous.version() + 1,
                 Instant.now(clock));

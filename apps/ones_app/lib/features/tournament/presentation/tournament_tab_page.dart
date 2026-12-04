@@ -110,12 +110,12 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
       for (final match in matches) {
         final id = match['id'] as String;
         if (match['homeGoals'] != null) {
-          _controller(_actualHomeScores, id).text = match['homeGoals']
-              .toString();
+          _controller(_actualHomeScores, id).text =
+              match['homeGoals'].toString();
         }
         if (match['awayGoals'] != null) {
-          _controller(_actualAwayScores, id).text = match['awayGoals']
-              .toString();
+          _controller(_actualAwayScores, id).text =
+              match['awayGoals'].toString();
         }
       }
       final shouldLoadParticipants =
@@ -165,7 +165,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final body = error.response?.data;
     final message = body is Map ? body['message']?.toString() : null;
     final status = error.response?.statusCode;
-    final request = '${error.requestOptions.method} ${error.requestOptions.path}';
+    final request =
+        '${error.requestOptions.method} ${error.requestOptions.path}';
     if (message != null && message.isNotEmpty) {
       return '$message\n$request (HTTP ${status ?? 'sin respuesta'})';
     }
@@ -612,8 +613,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                     controller: _teamNames[i],
                     enabled: owner && teams.every((t) => t['id'] != null),
                     decoration: InputDecoration(
-                      labelText:
-                          '${_t('tournament.team', 'Equipo')} ${i + 1}',
+                      labelText: '${_t('tournament.team', 'Equipo')} ${i + 1}',
                     ),
                   ),
                 ),
@@ -805,9 +805,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
 
   Widget _matchesCard(List<Map<String, dynamic>> matches, bool manager) {
     final theme = Theme.of(context);
-    final finished = matches
-        .where((match) => match['status'] == 'FINISHED')
-        .length;
+    final finished =
+        matches.where((match) => match['status'] == 'FINISHED').length;
     final progress = matches.isEmpty ? 0.0 : finished / matches.length;
 
     return Card(
@@ -919,7 +918,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                     ),
                   ],
                 ),
-            )
+              )
             else
               for (var i = 0; i < matches.length; i++)
                 _matchRow(matches[i], manager),
@@ -942,9 +941,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final isFinished = status == 'FINISHED' && !editing;
     final scoreTied =
         _actualHomeScores[id]?.text == _actualAwayScores[id]?.text &&
-        _actualHomeScores[id]?.text.isNotEmpty == true;
-    final needsPenaltyWinner =
-        manager &&
+            _actualHomeScores[id]?.text.isNotEmpty == true;
+    final needsPenaltyWinner = manager &&
         status == 'IN_PROGRESS' &&
         match['phase'] != 'ROUND_ROBIN' &&
         scoreTied;
@@ -1431,11 +1429,9 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: header ? 10 : 11,
-            fontWeight:
-                header || highlight ? FontWeight.w800 : FontWeight.w500,
-            color: header
-                ? Theme.of(context).colorScheme.onSurfaceVariant
-                : null,
+            fontWeight: header || highlight ? FontWeight.w800 : FontWeight.w500,
+            color:
+                header ? Theme.of(context).colorScheme.onSurfaceVariant : null,
           ),
         ),
       );
@@ -1445,26 +1441,21 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     List<Map<String, dynamic>> projected,
     bool open,
   ) {
-    final groupMatches = matches
-        .where((match) => match['phase'] == 'ROUND_ROBIN')
-        .toList();
+    final groupMatches =
+        matches.where((match) => match['phase'] == 'ROUND_ROBIN').toList();
     final registered = groupMatches
         .where((match) => _scoreFor(match['id'].toString()) != null)
         .length;
     final finalMatch = _matchForPhase(matches, 'FINAL');
     final thirdPlaceMatch = _matchForPhase(matches, 'THIRD_PLACE');
-    final finalHomeId = projected.isNotEmpty
-        ? projected[0]['id']?.toString()
-        : null;
-    final finalAwayId = projected.length > 1
-        ? projected[1]['id']?.toString()
-        : null;
-    final thirdHomeId = projected.length > 2
-        ? projected[2]['id']?.toString()
-        : null;
-    final thirdAwayId = projected.length > 3
-        ? projected[3]['id']?.toString()
-        : null;
+    final finalHomeId =
+        projected.isNotEmpty ? projected[0]['id']?.toString() : null;
+    final finalAwayId =
+        projected.length > 1 ? projected[1]['id']?.toString() : null;
+    final thirdHomeId =
+        projected.length > 2 ? projected[2]['id']?.toString() : null;
+    final thirdAwayId =
+        projected.length > 3 ? projected[3]['id']?.toString() : null;
     final colors = Theme.of(context).colorScheme;
 
     return Card(
@@ -1506,8 +1497,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                             ? 'Completa ambos marcadores; los vacíos no son cero. Los colores son una vista previa.'
                             : 'Pronósticos cerrados. Los colores reflejan el resultado oficial.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                              color: colors.onSurfaceVariant,
+                            ),
                       ),
                     ],
                   ),
@@ -1658,37 +1649,47 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
 
   Widget _predictionLegend() {
     final colors = Theme.of(context).colorScheme;
-    return Wrap(
-      spacing: 12,
-      runSpacing: 8,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _predictionLegendItem(Colors.green.shade700, 'Ese marcador coincide'),
-        _predictionLegendItem(Colors.orange.shade800, 'Acierto parcial'),
-        _predictionLegendItem(colors.error, 'Ese marcador no coincide'),
-        _predictionLegendItem(
-          colors.onSurfaceVariant,
-          'Ganador/empate sin puntos',
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            _predictionLegendItem(Colors.green.shade700, 'Gol acertado'),
+            _predictionLegendItem(Colors.orange.shade800, 'Acierto parcial'),
+            _predictionLegendItem(colors.error, 'Gol errado'),
+            _predictionLegendItem(colors.outline, 'Pendiente / sin evaluar'),
+          ],
         ),
-        _predictionLegendItem(colors.outline, 'Pendiente / sin evaluar'),
+        const SizedBox(height: 8),
+        Text(
+          'Puntos por partido: 10 exacto · 5 ganador + goles · '
+          '3 solo ganador · 2 solo goles · 0 sin aciertos. '
+          'El empate sin goles exactos no recibe 3 puntos.',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+        ),
       ],
     );
   }
 
   Widget _predictionLegendItem(Color color, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(3),
-        ),
-      ),
-      const SizedBox(width: 5),
-      Text(label, style: Theme.of(context).textTheme.labelSmall),
-    ],
-  );
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+          const SizedBox(width: 5),
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
+        ],
+      );
 
   Widget _predictionFixtureRow({
     required String id,
@@ -1704,8 +1705,7 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final colors = Theme.of(context).colorScheme;
     final homeController = _controller(_homeScores, id);
     final awayController = _controller(_awayScores, id);
-    final fixtureMatches =
-        !compareFixture ||
+    final fixtureMatches = !compareFixture ||
         (expectedHomeTeamId != null &&
             expectedAwayTeamId != null &&
             expectedHomeTeamId == actualMatch?['homeTeamId']?.toString() &&
@@ -1834,8 +1834,10 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final colors = Theme.of(context).colorScheme;
     return switch (type) {
       PredictionFeedbackType.exact => Colors.green.shade700,
-      PredictionFeedbackType.partialScore => Colors.orange.shade800,
-      PredictionFeedbackType.correctOutcome => colors.onSurfaceVariant,
+      PredictionFeedbackType.winnerAndGoals => Colors.green.shade700,
+      PredictionFeedbackType.winnerOnly => colors.primary,
+      PredictionFeedbackType.goalsOnly => Colors.orange.shade800,
+      PredictionFeedbackType.correctDrawNoPoints => colors.onSurfaceVariant,
       PredictionFeedbackType.missed => colors.error,
       PredictionFeedbackType.fixtureMismatch => colors.onSurfaceVariant,
       _ => colors.onSurfaceVariant,
@@ -1845,17 +1847,21 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
   String _predictionFeedbackLabel(
     PredictionFeedbackType type, {
     required bool enabled,
-  }) => switch (type) {
-    PredictionFeedbackType.waiting => 'Esperando resultado oficial',
-    PredictionFeedbackType.missing => 'Sin pronóstico',
-    PredictionFeedbackType.incomplete =>
-      enabled ? 'Completa ambos marcadores' : 'Pronóstico incompleto',
-    PredictionFeedbackType.exact => 'Marcador exacto',
-    PredictionFeedbackType.partialScore => 'Acierto parcial',
-    PredictionFeedbackType.correctOutcome => 'Ganador/empate · 0 pts',
-    PredictionFeedbackType.missed => 'Ningún marcador acertado',
-    PredictionFeedbackType.fixtureMismatch => 'Cruce distinto',
-  };
+  }) =>
+      switch (type) {
+        PredictionFeedbackType.waiting => 'Esperando resultado oficial',
+        PredictionFeedbackType.missing => 'Sin pronóstico',
+        PredictionFeedbackType.incomplete =>
+          enabled ? 'Completa ambos marcadores' : 'Pronóstico incompleto',
+        PredictionFeedbackType.exact => 'Marcador exacto · 10 pts',
+        PredictionFeedbackType.winnerAndGoals => 'Ganador + goles · 5 pts',
+        PredictionFeedbackType.winnerOnly => 'Únicamente ganador · 3 pts',
+        PredictionFeedbackType.goalsOnly => 'Únicamente goles · 2 pts',
+        PredictionFeedbackType.correctDrawNoPoints =>
+          'Empate acertado, sin goles · 0 pts',
+        PredictionFeedbackType.missed => 'Ningún acierto · 0 pts',
+        PredictionFeedbackType.fixtureMismatch => 'Cruce distinto',
+      };
 
   IconData _predictionFeedbackIcon(PredictionFeedbackType type) =>
       switch (type) {
@@ -1863,8 +1869,11 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
         PredictionFeedbackType.missing => Icons.edit_note_rounded,
         PredictionFeedbackType.incomplete => Icons.more_horiz_rounded,
         PredictionFeedbackType.exact => Icons.check_circle_rounded,
-        PredictionFeedbackType.partialScore => Icons.adjust_rounded,
-        PredictionFeedbackType.correctOutcome => Icons.info_outline_rounded,
+        PredictionFeedbackType.winnerAndGoals => Icons.check_circle_rounded,
+        PredictionFeedbackType.winnerOnly => Icons.emoji_events_outlined,
+        PredictionFeedbackType.goalsOnly => Icons.adjust_rounded,
+        PredictionFeedbackType.correctDrawNoPoints =>
+          Icons.info_outline_rounded,
         PredictionFeedbackType.missed => Icons.cancel_rounded,
         PredictionFeedbackType.fixtureMismatch => Icons.swap_horiz_rounded,
       };
@@ -1913,12 +1922,13 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     TextEditingController controller, {
     required bool enabled,
     required bool? scoreCorrect,
-  }) => PredictionScoreField(
-    controller: controller,
-    enabled: enabled,
-    scoreCorrect: scoreCorrect,
-    onChanged: (_) => setState(() {}),
-  );
+  }) =>
+      PredictionScoreField(
+        controller: controller,
+        enabled: enabled,
+        scoreCorrect: scoreCorrect,
+        onChanged: (_) => setState(() {}),
+      );
 
   Widget _leaderboardCard(dynamic value) {
     final entries = (value as List? ?? const [])
@@ -1977,8 +1987,14 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                       Text(
                         'Puntajes procesados de las personas del evento.',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                              color: colors.onSurfaceVariant,
+                            ),
+                      ),
+                      Text(
+                        'Aciertos por categoría: 10, 5, 3 y 2 puntos.',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                       ),
                     ],
                   ),
@@ -2005,8 +2021,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                   return Table(
                     columnWidths: {
                       0: FixedColumnWidth(compact ? 36 : 44),
-                      1: const FlexColumnWidth(3.8),
-                      2: const FlexColumnWidth(2),
+                      1: const FlexColumnWidth(3.5),
+                      2: const FlexColumnWidth(2.5),
                       3: FixedColumnWidth(compact ? 58 : 68),
                     },
                     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
@@ -2028,10 +2044,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                         _rankingDataRow(
                           row,
                           currentUserId: currentUserId,
-                          duplicateName:
-                              nameCounts[row.displayName
-                                  .trim()
-                                  .toLowerCase()]! >
+                          duplicateName: nameCounts[
+                                  row.displayName.trim().toLowerCase()]! >
                               1,
                           colors: colors,
                         ),
@@ -2045,8 +2059,8 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
                 'Quien aún no registra pronósticos aparece sin puesto. '
                 'Tu fila está marcada como TÚ.',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+                      color: colors.onSurfaceVariant,
+                    ),
               ),
             ],
           ],
@@ -2086,13 +2100,13 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
     final background = isFirst
         ? colors.primaryContainer
         : isMine
-        ? colors.primaryContainer.withValues(alpha: 0.28)
-        : colors.surface;
+            ? colors.primaryContainer.withValues(alpha: 0.28)
+            : colors.surface;
 
     Widget cell(Widget child) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
-      child: child,
-    );
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+          child: child,
+        );
 
     return TableRow(
       decoration: BoxDecoration(
@@ -2143,15 +2157,24 @@ class _TournamentTabPageState extends State<TournamentTabPage> {
           ),
         ),
         cell(
-          Text(
-            row.hasPrediction
-                ? '${row.exactCount} exactos\n${row.fivePointCount} parciales'
-                : '—',
-            style: TextStyle(
-              color: secondaryColor,
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              height: 1.3,
+          Tooltip(
+            message: row.hasPrediction
+                ? 'Aciertos: ${row.exactCount} de 10 puntos, '
+                    '${row.fivePointCount} de 5, '
+                    '${row.threePointCount} de 3, '
+                    '${row.twoPointCount} de 2.'
+                : 'Sin pronósticos evaluados',
+            child: Text(
+              row.hasPrediction
+                  ? '${row.exactCount}×10  ${row.fivePointCount}×5\n'
+                      '${row.threePointCount}×3  ${row.twoPointCount}×2'
+                  : '—',
+              style: TextStyle(
+                color: secondaryColor,
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                height: 1.35,
+              ),
             ),
           ),
         ),

@@ -5,6 +5,8 @@ class TournamentRankingRow {
     required this.points,
     required this.exactCount,
     required this.fivePointCount,
+    required this.threePointCount,
+    required this.twoPointCount,
     required this.hasPrediction,
     this.place,
     this.email,
@@ -16,6 +18,8 @@ class TournamentRankingRow {
   final int points;
   final int exactCount;
   final int fivePointCount;
+  final int threePointCount;
+  final int twoPointCount;
   final bool hasPrediction;
   final String? email;
 }
@@ -98,8 +102,7 @@ List<TournamentRankingRow> buildTournamentRankingRows({
     if (userId == null) continue;
 
     final email = _text(member['email']);
-    final preferredName =
-        _text(member['displayName']) ??
+    final preferredName = _text(member['displayName']) ??
         _text(score?['displayName']) ??
         email ??
         'Participante';
@@ -112,6 +115,8 @@ List<TournamentRankingRow> buildTournamentRankingRows({
         points: _integer(score?['points']) ?? 0,
         exactCount: _integer(score?['exactCount']) ?? 0,
         fivePointCount: _integer(score?['fivePointCount']) ?? 0,
+        threePointCount: _integer(score?['threePointCount']) ?? 0,
+        twoPointCount: _integer(score?['twoPointCount']) ?? 0,
         hasPrediction: score != null,
       ),
     );
@@ -130,6 +135,8 @@ TournamentRankingRow _scoredRow(String userId, Map<String, dynamic> score) =>
       points: _integer(score['points']) ?? 0,
       exactCount: _integer(score['exactCount']) ?? 0,
       fivePointCount: _integer(score['fivePointCount']) ?? 0,
+      threePointCount: _integer(score['threePointCount']) ?? 0,
+      twoPointCount: _integer(score['twoPointCount']) ?? 0,
       hasPrediction: true,
     );
 
@@ -148,16 +155,29 @@ int _compareRows(TournamentRankingRow a, TournamentRankingRow b) {
   if (a.hasPrediction != b.hasPrediction) {
     return a.hasPrediction ? -1 : 1;
   }
+  if (a.hasPrediction && b.hasPrediction) {
+    final pointsOrder = b.points.compareTo(a.points);
+    if (pointsOrder != 0) return pointsOrder;
+    final exactOrder = b.exactCount.compareTo(a.exactCount);
+    if (exactOrder != 0) return exactOrder;
+    final fivePointOrder = b.fivePointCount.compareTo(a.fivePointCount);
+    if (fivePointOrder != 0) return fivePointOrder;
+    final threePointOrder = b.threePointCount.compareTo(a.threePointCount);
+    if (threePointOrder != 0) return threePointOrder;
+    final twoPointOrder = b.twoPointCount.compareTo(a.twoPointCount);
+    if (twoPointOrder != 0) return twoPointOrder;
+  }
   final nameOrder = a.displayName.toLowerCase().compareTo(
-    b.displayName.toLowerCase(),
-  );
+        b.displayName.toLowerCase(),
+      );
   return nameOrder != 0 ? nameOrder : a.userId.compareTo(b.userId);
 }
 
 bool _scoreIsBetter(
   Map<String, dynamic> candidate,
   Map<String, dynamic> current,
-) => _compareScores(candidate, current) < 0;
+) =>
+    _compareScores(candidate, current) < 0;
 
 int _compareScores(Map<String, dynamic> a, Map<String, dynamic> b) {
   final aPlace = _integer(a['place']);
@@ -173,8 +193,16 @@ int _compareScores(Map<String, dynamic> a, Map<String, dynamic> b) {
     _integer(a['exactCount']) ?? 0,
   );
   if (exactOrder != 0) return exactOrder;
-  return (_integer(b['fivePointCount']) ?? 0).compareTo(
+  final fivePointOrder = (_integer(b['fivePointCount']) ?? 0).compareTo(
     _integer(a['fivePointCount']) ?? 0,
+  );
+  if (fivePointOrder != 0) return fivePointOrder;
+  final threePointOrder = (_integer(b['threePointCount']) ?? 0).compareTo(
+    _integer(a['threePointCount']) ?? 0,
+  );
+  if (threePointOrder != 0) return threePointOrder;
+  return (_integer(b['twoPointCount']) ?? 0).compareTo(
+    _integer(a['twoPointCount']) ?? 0,
   );
 }
 

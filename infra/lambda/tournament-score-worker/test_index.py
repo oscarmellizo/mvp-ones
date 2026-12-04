@@ -15,23 +15,68 @@ SPEC.loader.exec_module(worker)
 
 
 class TournamentScoreWorkerTests(unittest.TestCase):
-    def test_awards_points_only_for_exact_or_one_goal_hit(self):
-        self.assertEqual(
-            worker._match_points({"homeGoals": 2, "awayGoals": 1}, 2, 1),
-            10,
-        )
-        self.assertEqual(
-            worker._match_points({"homeGoals": 2, "awayGoals": 0}, 2, 1),
-            5,
-        )
-        self.assertEqual(
-            worker._match_points({"homeGoals": 3, "awayGoals": 3}, 1, 1),
-            0,
-        )
-        self.assertEqual(
-            worker._match_points({"homeGoals": 2, "awayGoals": 1}, 1, 0),
-            0,
-        )
+    def test_awards_points_using_exclusive_ten_five_three_two_zero_tiers(self):
+        examples = [
+            ({"homeGoals": 3, "awayGoals": 1}, 3, 1, (10, "exact")),
+            ({"homeGoals": 3, "awayGoals": 0}, 3, 1, (5, "five")),
+            ({"homeGoals": 2, "awayGoals": 1}, 3, 1, (5, "five")),
+            ({"homeGoals": 4, "awayGoals": 2}, 3, 1, (3, "three")),
+            ({"homeGoals": 3, "awayGoals": 4}, 3, 1, (2, "two")),
+            ({"homeGoals": 0, "awayGoals": 1}, 3, 1, (2, "two")),
+            ({"homeGoals": 0, "awayGoals": 2}, 3, 1, (0, "none")),
+            ({"homeGoals": 3, "awayGoals": 2}, 3, 1, (5, "five")),
+            ({"homeGoals": 2, "awayGoals": 2}, 2, 2, (10, "exact")),
+            ({"homeGoals": 2, "awayGoals": 1}, 2, 2, (2, "two")),
+            ({"homeGoals": 1, "awayGoals": 1}, 2, 2, (0, "none")),
+        ]
+        for prediction, actual_home, actual_away, expected in examples:
+            with self.subTest(prediction=prediction, result=(actual_home, actual_away)):
+                self.assertEqual(
+                    worker._match_result(prediction, actual_home, actual_away),
+                    expected,
+                )
+                self.assertEqual(
+                    worker._match_points(prediction, actual_home, actual_away),
+                    expected[0],
+                )
+
+        self.assertEqual(worker._match_result(None, 3, 1), (0, "none"))
+
+    def test_calculate_counts_points_by_tier(self):
+        state = {
+            "teams": [{"id": "a"}, {"id": "b"}, {"id": "c"}, {"id": "d"}],
+            "matches": [
+                {
+                    "id": f"rr-{index}",
+                    "phase": "ROUND_ROBIN",
+                    "status": "FINISHED",
+                    "homeTeamId": "a",
+                    "awayTeamId": "b",
+                    "homeGoals": 3,
+                    "awayGoals": 1,
+                }
+                for index in range(1, 6)
+            ],
+        }
+        prediction = {
+            "roundRobinScores": {
+                "rr-1": {"homeGoals": 3, "awayGoals": 1},
+                "rr-2": {"homeGoals": 3, "awayGoals": 0},
+                "rr-3": {"homeGoals": 4, "awayGoals": 2},
+                "rr-4": {"homeGoals": 3, "awayGoals": 4},
+                "rr-5": {"homeGoals": 0, "awayGoals": 2},
+            }
+        }
+
+        self.assertEqual(worker._calculate(state, prediction), (20, 1, 1, 1, 1))
+
+    def test_rank_key_orders_three_and_two_point_counts_after_fives(self):
+        higher_three = worker._score_key(10, 0, 1, 1, 0, "user-a")
+        lower_three = worker._score_key(10, 0, 1, 0, 2, "user-b")
+        higher_two = worker._score_key(10, 0, 1, 0, 2, "user-a")
+
+        self.assertLess(higher_three, lower_three)
+        self.assertLess(higher_two, worker._score_key(10, 0, 1, 0, 1, "user-b"))
 
     def test_new_scoring_revision_recalculates_same_state_version(self):
         state = {
@@ -60,6 +105,8 @@ class TournamentScoreWorkerTests(unittest.TestCase):
             "points": 3,
             "exactCount": 0,
             "fivePointCount": 0,
+            "threePointCount": 1,
+            "twoPointCount": 0,
             "scoredVersion": 7,
             "version": 1,
         }
@@ -93,6 +140,8 @@ class TournamentScoreWorkerTests(unittest.TestCase):
             update["ExpressionAttributeValues"][":payload"]["S"]
         )
         self.assertEqual(updated_prediction["points"], 0)
+        self.assertEqual(updated_prediction["threePointCount"], 0)
+        self.assertEqual(updated_prediction["twoPointCount"], 0)
         self.assertEqual(
             update["ExpressionAttributeValues"][":revision"]["N"],
             str(worker.SCORING_REVISION),
