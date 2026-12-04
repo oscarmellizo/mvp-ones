@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry;
 import com.ones.api.domain.tournament.TournamentModels.MatchScore;
 import com.ones.api.domain.tournament.TournamentModels.UserPrediction;
 
@@ -27,6 +28,40 @@ import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedExce
 import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsRequest;
 
 class DynamoDbTournamentRepositoryPredictionTest {
+
+    @Test
+    void defaultsNewCountersWhenReadingLegacyPredictionAndLeaderboardRows() throws Exception {
+        ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+        UserPrediction prediction = objectMapper.readValue("""
+                {
+                  "eventId":"event-1",
+                  "userId":"user-1",
+                  "displayName":"Tester",
+                  "roundRobinScores":{},
+                  "points":10,
+                  "exactCount":1,
+                  "fivePointCount":0,
+                  "scoredVersion":4,
+                  "version":1,
+                  "updatedAt":"2026-01-01T00:00:00Z"
+                }
+                """, UserPrediction.class);
+        LeaderboardEntry leaderboard = objectMapper.readValue("""
+                {
+                  "userId":"user-1",
+                  "displayName":"Tester",
+                  "points":10,
+                  "exactCount":1,
+                  "fivePointCount":0,
+                  "place":1
+                }
+                """, LeaderboardEntry.class);
+
+        assertEquals(0, prediction.threePointCount());
+        assertEquals(0, prediction.twoPointCount());
+        assertEquals(0, leaderboard.threePointCount());
+        assertEquals(0, leaderboard.twoPointCount());
+    }
 
     @Test
     void claimsARecalculationOnceForAnEventAndVersion() {
@@ -114,6 +149,8 @@ class DynamoDbTournamentRepositoryPredictionTest {
                 Map.of("rr-1", new MatchScore(1, 0)),
                 null,
                 null,
+                0,
+                0,
                 0,
                 0,
                 0,

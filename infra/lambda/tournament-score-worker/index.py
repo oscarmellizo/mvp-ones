@@ -14,8 +14,10 @@ TABLE = boto3.resource("dynamodb").Table(os.environ["TOURNAMENTS_TABLE_NAME"])
 MAX_POINTS = 80
 MAX_EXACT = 8
 MAX_FIVES = 8
+MAX_THREES = 8
+MAX_TWOS = 8
 # Bump this when point rules change to re-score stored predictions on enqueue.
-SCORING_REVISION = 2
+SCORING_REVISION = 3
 
 
 def _score_value(score, key):
@@ -24,15 +26,31 @@ def _score_value(score, key):
 
 
 def _match_points(prediction, actual_home, actual_away):
+    return _match_result(prediction, actual_home, actual_away)[0]
+
+
+def _match_result(prediction, actual_home, actual_away):
     home = _score_value(prediction, "homeGoals")
     away = _score_value(prediction, "awayGoals")
     if home is None or away is None or actual_home is None or actual_away is None:
-        return 0
+        return 0, "none"
     if home == actual_home and away == actual_away:
-        return 10
-    if home == actual_home or away == actual_away:
-        return 5
-    return 0
+        return 10, "exact"
+
+    home_goal_correct = home == actual_home
+    away_goal_correct = away == actual_away
+    any_goal_correct = home_goal_correct or away_goal_correct
+    actual_outcome = (actual_home > actual_away) - (actual_home < actual_away)
+    predicted_outcome = (home > away) - (home < away)
+    winner_correct = actual_outcome != 0 and predicted_outcome == actual_outcome
+
+    if winner_correct and any_goal_correct:
+        return 5, "five"
+    if winner_correct:
+        return 3, "three"
+    if any_goal_correct:
+        return 2, "two"
+    return 0, "none"
 
 
 def _projected_order(state, forecasts):
@@ -83,6 +101,8 @@ def _calculate(state, prediction):
     points = 0
     exact = 0
     fives = 0
+    threes = 0
+    twos = 0
     group_scores = prediction.get("roundRobinScores") or {}
     projected, _ = _projected_order(state, group_scores)
     actual_matches = {
@@ -103,18 +123,29 @@ def _calculate(state, prediction):
             predicted_score = prediction.get("thirdPlaceScore")
         else:
             continue
-        score = _match_points(predicted_score, match.get("homeGoals"), match.get("awayGoals"))
+        score, tier = _match_result(
+            predicted_score, match.get("homeGoals"), match.get("awayGoals")
+        )
         points += score
-        if score == 10:
+        if tier == "exact":
             exact += 1
-        elif score == 5:
+        elif tier == "five":
             fives += 1
-    return points, exact, fives
+        elif tier == "three":
+            threes += 1
+        elif tier == "two":
+            twos += 1
+    return points, exact, fives, threes, twos
 
 
-def _score_key(points, exact, fives, user_id):
-    return "SCORE#{:05d}#{:02d}#{:02d}#{}".format(
-        MAX_POINTS - points, MAX_EXACT - exact, MAX_FIVES - fives, user_id
+def _score_key(points, exact, fives, threes, twos, user_id):
+    return "SCORE#{:05d}#{:02d}#{:02d}#{:02d}#{:02d}#{}".format(
+        MAX_POINTS - points,
+        MAX_EXACT - exact,
+        MAX_FIVES - fives,
+        MAX_THREES - threes,
+        MAX_TWOS - twos,
+        user_id,
     )
 
 
@@ -150,15 +181,17 @@ def _process_shard(event_id, shard, force=False):
             and item.get("rankKey")
         ):
             continue
-        points, exact, fives = _calculate(state, prediction)
+        points, exact, fives, threes, twos = _calculate(state, prediction)
         prediction.update({
             "points": points,
             "exactCount": exact,
             "fivePointCount": fives,
+            "threePointCount": threes,
+            "twoPointCount": twos,
             "scoredVersion": state_version,
         })
         user_id = prediction["userId"]
-        rank_key = _score_key(points, exact, fives, user_id)
+        rank_key = _score_key(points, exact, fives, threes, twos, user_id)
         rank_pk = "EVENT#{}#RANK#{:02d}".format(event_id, shard)
         rank_payload = json.dumps({
             "userId": user_id,
@@ -166,6 +199,8 @@ def _process_shard(event_id, shard, force=False):
             "points": points,
             "exactCount": exact,
             "fivePointCount": fives,
+            "threePointCount": threes,
+            "twoPointCount": twos,
             "place": 0,
         }, separators=(",", ":"))
 

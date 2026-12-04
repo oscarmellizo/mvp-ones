@@ -3,6 +3,59 @@ import 'package:ones_app/features/tournament/presentation/leaderboard_rows.dart'
 
 void main() {
   group('buildTournamentRankingRows', () {
+    test('reads new category counts and uses them as fallback rank criteria',
+        () {
+      final rows = buildTournamentRankingRows(
+        leaderboard: [
+          {
+            'userId': 'two-points',
+            'displayName': 'Second',
+            'points': 6,
+            'exactCount': 0,
+            'fivePointCount': 0,
+            'threePointCount': 0,
+            'twoPointCount': 3,
+          },
+          {
+            'userId': 'three-points',
+            'displayName': 'First',
+            'points': 6,
+            'exactCount': 0,
+            'fivePointCount': 0,
+            'threePointCount': 2,
+            'twoPointCount': 0,
+          },
+        ],
+        participants: const [],
+        participantsLoaded: false,
+      );
+
+      expect(rows.map((row) => row.userId), ['three-points', 'two-points']);
+      expect(rows.first.threePointCount, 2);
+      expect(rows.first.twoPointCount, 0);
+      expect(rows.last.threePointCount, 0);
+      expect(rows.last.twoPointCount, 3);
+    });
+
+    test('defaults new category counts for legacy leaderboard payloads', () {
+      final rows = buildTournamentRankingRows(
+        leaderboard: const [
+          {
+            'userId': 'legacy',
+            'displayName': 'Legacy',
+            'points': 10,
+            'exactCount': 1,
+            'fivePointCount': 0,
+          },
+        ],
+        participants: const [],
+        participantsLoaded: false,
+      );
+
+      expect(rows.single.threePointCount, 0);
+      expect(rows.single.twoPointCount, 0);
+    });
+
     test('uses preferred names and collapses duplicate invite identities', () {
       final rows = buildTournamentRankingRows(
         leaderboard: [
