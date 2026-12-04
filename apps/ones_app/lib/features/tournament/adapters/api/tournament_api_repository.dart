@@ -85,6 +85,17 @@ class TournamentApiRepository {
     );
   }
 
+  Future<void> resetMatch(
+    String eventId,
+    String matchId, {
+    bool confirmKnockoutReset = false,
+  }) async {
+    await _secureDio().post(
+      '/v1/events/$eventId/tournament/matches/$matchId/reset',
+      data: {'confirmKnockoutReset': confirmKnockoutReset},
+    );
+  }
+
   Future<List<Map<String, dynamic>>> acceptedMembers(String eventId) async {
     final members = await eventMembers(eventId);
     return members
