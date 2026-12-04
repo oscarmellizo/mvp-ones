@@ -319,6 +319,10 @@ public class DynamoDbTournamentRepository {
                                 com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry::exactCount).reversed())
                         .thenComparing(java.util.Comparator.comparingInt(
                                 com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry::fivePointCount).reversed())
+                        .thenComparing(java.util.Comparator.comparingInt(
+                                com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry::threePointCount).reversed())
+                        .thenComparing(java.util.Comparator.comparingInt(
+                                com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry::twoPointCount).reversed())
                         .thenComparing(com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry::userId))
                 .limit(Math.max(1, limit))
                 .toList();
@@ -330,12 +334,15 @@ public class DynamoDbTournamentRepository {
             if (previous == null
                     || current.points() != previous.points()
                     || current.exactCount() != previous.exactCount()
-                    || current.fivePointCount() != previous.fivePointCount()) {
+                    || current.fivePointCount() != previous.fivePointCount()
+                    || current.threePointCount() != previous.threePointCount()
+                    || current.twoPointCount() != previous.twoPointCount()) {
                 place = i + 1;
             }
             ranked.add(new com.ones.api.domain.tournament.TournamentModels.LeaderboardEntry(
                     current.userId(), current.displayName(), current.points(),
-                    current.exactCount(), current.fivePointCount(), place));
+                    current.exactCount(), current.fivePointCount(),
+                    current.threePointCount(), current.twoPointCount(), place));
             previous = current;
         }
         return List.copyOf(ranked);

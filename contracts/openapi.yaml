@@ -1579,6 +1579,10 @@ paths:
       responses:
         '200':
           description: Tournament state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TournamentView'
   /v1/events/{eventId}/tournament/setup:
     put:
       operationId: setupTournament
@@ -1660,6 +1664,10 @@ paths:
       responses:
         '200':
           description: Prediction saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TournamentUserPrediction'
         '409':
           $ref: '#/components/responses/Conflict'
   /v1/events/{eventId}/tournament/predictions/leaderboard:
@@ -1673,6 +1681,12 @@ paths:
       responses:
         '200':
           description: Current leaderboard
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TournamentLeaderboardEntry'
   /v1/events/{eventId}/tournament/predictions/revealed:
     get:
       operationId: getRevealedTournamentPredictions
@@ -1687,6 +1701,12 @@ paths:
       responses:
         '200':
           description: Revealed predictions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TournamentUserPrediction'
         '409':
           $ref: '#/components/responses/Conflict'
   /v1/events/{eventId}/tournament/delegates:
@@ -2234,6 +2254,87 @@ components:
           nullable: true
           minimum: 0
           maximum: 99
+    TournamentUserPrediction:
+      type: object
+      required:
+        - points
+        - exactCount
+        - fivePointCount
+        - threePointCount
+        - twoPointCount
+      properties:
+        eventId: { type: string }
+        userId: { type: string }
+        displayName: { type: string }
+        roundRobinScores:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/MatchScore'
+        finalScore:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MatchScore'
+        thirdPlaceScore:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MatchScore'
+        points: { type: integer, minimum: 0, maximum: 80 }
+        exactCount: { type: integer, minimum: 0, maximum: 8 }
+        fivePointCount: { type: integer, minimum: 0, maximum: 8 }
+        threePointCount: { type: integer, minimum: 0, maximum: 8 }
+        twoPointCount: { type: integer, minimum: 0, maximum: 8 }
+        scoredVersion: { type: integer, format: int64 }
+        version: { type: integer, format: int64 }
+        updatedAt: { type: string, format: date-time }
+    TournamentLeaderboardEntry:
+      type: object
+      required:
+        - userId
+        - displayName
+        - points
+        - exactCount
+        - fivePointCount
+        - threePointCount
+        - twoPointCount
+        - place
+      properties:
+        userId: { type: string }
+        displayName: { type: string }
+        points: { type: integer, minimum: 0, maximum: 80 }
+        exactCount: { type: integer, minimum: 0, maximum: 8 }
+        fivePointCount: { type: integer, minimum: 0, maximum: 8 }
+        threePointCount: { type: integer, minimum: 0, maximum: 8 }
+        twoPointCount: { type: integer, minimum: 0, maximum: 8 }
+        place: { type: integer, minimum: 1 }
+    TournamentView:
+      type: object
+      properties:
+        tournament:
+          type: object
+          additionalProperties: true
+        standings:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        myPrediction:
+          type: object
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/TournamentUserPrediction'
+        myProjection:
+          type: object
+          nullable: true
+          additionalProperties: true
+        owner: { type: boolean }
+        delegate: { type: boolean }
+        forecastsRevealed: { type: boolean }
+        leaderboard:
+          type: array
+          items:
+            $ref: '#/components/schemas/TournamentLeaderboardEntry'
     HealthResponse:
       type: object
       required: [status]

@@ -5,7 +5,7 @@ import 'package:ones_app/features/tournament/presentation/prediction_result_summ
 
 void main() {
   testWidgets(
-    'shows the real score and names the side hit by a partial score',
+    'shows the real score and names the side hit by the five-point tier',
     (tester) async {
       final feedback = PredictionFeedback.evaluate(
         predictedHome: 2,
@@ -40,7 +40,7 @@ void main() {
       expect(find.text('2  –  1'), findsOneWidget);
       expect(find.text('+5 pts'), findsOneWidget);
       expect(
-        find.text('Acierto parcial: coincidieron los goles de Equipo local.'),
+        find.text('Ganador y goles de Equipo local acertados.'),
         findsOneWidget,
       );
     },
@@ -79,9 +79,79 @@ void main() {
     expect(feedback.pointsAwarded, 0);
     expect(find.text('0 pts'), findsOneWidget);
     expect(
-      find.text('Coincidió el ganador o el empate, pero ningún gol: 0 puntos.'),
+      find.text('Acertaste el empate, pero no los goles: 0 puntos.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('shows the winner-only tier as three points', (tester) async {
+    final feedback = PredictionFeedback.evaluate(
+      predictedHome: 4,
+      predictedAway: 2,
+      actualHome: 3,
+      actualAway: 1,
+      matchFinished: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PredictionResultSummary(
+            actualHomeName: 'Nacional',
+            actualAwayName: 'Millonarios',
+            actualHomeGoals: 3,
+            actualAwayGoals: 1,
+            matchExists: true,
+            finished: true,
+            feedback: feedback,
+            predictedHomeName: 'Nacional',
+            predictedAwayName: 'Millonarios',
+            compareFixture: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('+3 pts'), findsOneWidget);
+    expect(
+      find.text('Acertaste el ganador; ninguno de los goles: 3 puntos.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('shows two points when only one team goal was correct', (
+    tester,
+  ) async {
+    final feedback = PredictionFeedback.evaluate(
+      predictedHome: 3,
+      predictedAway: 4,
+      actualHome: 3,
+      actualAway: 1,
+      matchFinished: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PredictionResultSummary(
+            actualHomeName: 'Nacional',
+            actualAwayName: 'Millonarios',
+            actualHomeGoals: 3,
+            actualAwayGoals: 1,
+            matchExists: true,
+            finished: true,
+            feedback: feedback,
+            predictedHomeName: 'Nacional',
+            predictedAwayName: 'Millonarios',
+            compareFixture: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('+2 pts'), findsOneWidget);
+    expect(
+        find.text('Solo coincidieron los goles de Nacional.'), findsOneWidget);
   });
 
   testWidgets('explains when a knockout result belongs to another fixture', (

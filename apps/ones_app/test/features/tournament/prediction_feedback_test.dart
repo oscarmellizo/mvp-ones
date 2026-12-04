@@ -49,7 +49,7 @@ void main() {
       expect(feedback.pointsAwarded, isNull);
     });
 
-    test('marks exact and partial score hits separately', () {
+    test('marks exact and winner plus goal hits separately', () {
       final exact = PredictionFeedback.evaluate(
         predictedHome: 2,
         predictedAway: 1,
@@ -67,13 +67,13 @@ void main() {
 
       expect(exact.type, PredictionFeedbackType.exact);
       expect(exact.pointsAwarded, 10);
-      expect(partial.type, PredictionFeedbackType.partialScore);
+      expect(partial.type, PredictionFeedbackType.winnerAndGoals);
       expect(partial.homeScoreCorrect, isTrue);
       expect(partial.awayScoreCorrect, isFalse);
       expect(partial.pointsAwarded, 5);
     });
 
-    test('identifies an away-goal partial hit independently', () {
+    test('awards two points for only matching away goals', () {
       final partial = PredictionFeedback.evaluate(
         predictedHome: 0,
         predictedAway: 1,
@@ -82,25 +82,54 @@ void main() {
         matchFinished: true,
       );
 
-      expect(partial.type, PredictionFeedbackType.partialScore);
+      expect(partial.type, PredictionFeedbackType.goalsOnly);
       expect(partial.homeScoreCorrect, isFalse);
       expect(partial.awayScoreCorrect, isTrue);
-      expect(partial.pointsAwarded, 5);
+      expect(partial.pointsAwarded, 2);
     });
 
-    test('recognizes a correct outcome even when both goals differ', () {
+    test('awards three points for only predicting the winner', () {
       final feedback = PredictionFeedback.evaluate(
-        predictedHome: 3,
-        predictedAway: 1,
-        actualHome: 2,
-        actualAway: 0,
+        predictedHome: 4,
+        predictedAway: 2,
+        actualHome: 3,
+        actualAway: 1,
         matchFinished: true,
       );
 
-      expect(feedback.type, PredictionFeedbackType.correctOutcome);
+      expect(feedback.type, PredictionFeedbackType.winnerOnly);
       expect(feedback.homeScoreCorrect, isFalse);
       expect(feedback.awayScoreCorrect, isFalse);
+      expect(feedback.pointsAwarded, 3);
+    });
+
+    test('does not award the winner-only tier for a correctly predicted draw',
+        () {
+      final feedback = PredictionFeedback.evaluate(
+        predictedHome: 3,
+        predictedAway: 3,
+        actualHome: 1,
+        actualAway: 1,
+        matchFinished: true,
+      );
+
+      expect(feedback.type, PredictionFeedbackType.correctDrawNoPoints);
       expect(feedback.pointsAwarded, 0);
+    });
+
+    test('awards only two points for a goal hit in a drawn match', () {
+      final feedback = PredictionFeedback.evaluate(
+        predictedHome: 1,
+        predictedAway: 2,
+        actualHome: 1,
+        actualAway: 1,
+        matchFinished: true,
+      );
+
+      expect(feedback.type, PredictionFeedbackType.goalsOnly);
+      expect(feedback.homeScoreCorrect, isTrue);
+      expect(feedback.awayScoreCorrect, isFalse);
+      expect(feedback.pointsAwarded, 2);
     });
 
     test('marks a wrong outcome and a mismatched knockout fixture', () {

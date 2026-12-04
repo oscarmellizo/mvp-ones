@@ -20,6 +20,17 @@ import com.ones.api.domain.tournament.TournamentModels.UserPrediction;
 
 public final class TournamentEngine {
 
+    public enum PredictionScoreTier {
+        EXACT,
+        WINNER_AND_GOALS,
+        WINNER_ONLY,
+        GOALS_ONLY,
+        NONE
+    }
+
+    public record MatchScoringResult(int points, PredictionScoreTier tier) {
+    }
+
     private TournamentEngine() {
     }
 
@@ -111,19 +122,39 @@ public final class TournamentEngine {
     }
 
     public static int scoreMatch(MatchScore prediction, Integer actualHomeGoals, Integer actualAwayGoals) {
+        return scoreMatchResult(prediction, actualHomeGoals, actualAwayGoals).points();
+    }
+
+    public static MatchScoringResult scoreMatchResult(
+            MatchScore prediction,
+            Integer actualHomeGoals,
+            Integer actualAwayGoals
+    ) {
         if (prediction == null || !prediction.complete() || actualHomeGoals == null || actualAwayGoals == null) {
-            return 0;
+            return new MatchScoringResult(0, PredictionScoreTier.NONE);
         }
         int predictedHome = prediction.homeGoals();
         int predictedAway = prediction.awayGoals();
         if (predictedHome == actualHomeGoals && predictedAway == actualAwayGoals) {
-            return 10;
+            return new MatchScoringResult(10, PredictionScoreTier.EXACT);
         }
-        boolean oneTeamScoreExact = predictedHome == actualHomeGoals || predictedAway == actualAwayGoals;
-        if (oneTeamScoreExact) {
-            return 5;
+        boolean homeScoreExact = predictedHome == actualHomeGoals;
+        boolean awayScoreExact = predictedAway == actualAwayGoals;
+        boolean anyGoalExact = homeScoreExact || awayScoreExact;
+        boolean winnerCorrect = Integer.compare(actualHomeGoals, actualAwayGoals) != 0
+                && Integer.compare(predictedHome, predictedAway)
+                == Integer.compare(actualHomeGoals, actualAwayGoals);
+
+        if (winnerCorrect && anyGoalExact) {
+            return new MatchScoringResult(5, PredictionScoreTier.WINNER_AND_GOALS);
         }
-        return 0;
+        if (winnerCorrect) {
+            return new MatchScoringResult(3, PredictionScoreTier.WINNER_ONLY);
+        }
+        if (anyGoalExact) {
+            return new MatchScoringResult(2, PredictionScoreTier.GOALS_ONLY);
+        }
+        return new MatchScoringResult(0, PredictionScoreTier.NONE);
     }
 
     public static UserPrediction scorePrediction(
@@ -137,6 +168,8 @@ public final class TournamentEngine {
         int points = 0;
         int exact = 0;
         int fives = 0;
+        int threes = 0;
+        int twos = 0;
 
         for (Match match : state.matches()) {
             if (match.status() != MatchStatus.FINISHED) {
@@ -161,10 +194,17 @@ public final class TournamentEngine {
                         ? prediction.finalScore()
                         : prediction.thirdPlaceScore();
             }
-            int earned = scoreMatch(forecast, match.homeGoals(), match.awayGoals());
-            points += earned;
-            if (earned == 10) exact++;
-            if (earned == 5) fives++;
+            MatchScoringResult scoring =
+                    scoreMatchResult(forecast, match.homeGoals(), match.awayGoals());
+            points += scoring.points();
+            switch (scoring.tier()) {
+                case EXACT -> exact++;
+                case WINNER_AND_GOALS -> fives++;
+                case WINNER_ONLY -> threes++;
+                case GOALS_ONLY -> twos++;
+                case NONE -> {
+                }
+            }
         }
 
         return new UserPrediction(
@@ -177,6 +217,8 @@ public final class TournamentEngine {
                 points,
                 exact,
                 fives,
+                threes,
+                twos,
                 resultVersion,
                 prediction.version(),
                 prediction.updatedAt());
@@ -187,6 +229,8 @@ public final class TournamentEngine {
                 .sorted(Comparator.comparingInt(UserPrediction::points).reversed()
                         .thenComparing(Comparator.comparingInt(UserPrediction::exactCount).reversed())
                         .thenComparing(Comparator.comparingInt(UserPrediction::fivePointCount).reversed())
+                        .thenComparing(Comparator.comparingInt(UserPrediction::threePointCount).reversed())
+                        .thenComparing(Comparator.comparingInt(UserPrediction::twoPointCount).reversed())
                         .thenComparing(UserPrediction::userId))
                 .toList();
         List<LeaderboardEntry> result = new ArrayList<>(sorted.size());
@@ -197,7 +241,9 @@ public final class TournamentEngine {
             if (previous == null
                     || current.points() != previous.points()
                     || current.exactCount() != previous.exactCount()
-                    || current.fivePointCount() != previous.fivePointCount()) {
+                    || current.fivePointCount() != previous.fivePointCount()
+                    || current.threePointCount() != previous.threePointCount()
+                    || current.twoPointCount() != previous.twoPointCount()) {
                 place = i + 1;
             }
             result.add(new LeaderboardEntry(
@@ -206,6 +252,8 @@ public final class TournamentEngine {
                     current.points(),
                     current.exactCount(),
                     current.fivePointCount(),
+                    current.threePointCount(),
+                    current.twoPointCount(),
                     place));
             previous = current;
         }
