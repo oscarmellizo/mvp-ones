@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,7 @@ import '../../../photos/domain/event_photo.dart';
 import '../../../photos/presentation/pages/photo_import_mobile_sheet.dart';
 import '../../../photos/presentation/pages/photo_import_web_sheet.dart';
 import '../../../photos/presentation/pages/photo_viewer_page.dart';
+import '../../../photos/presentation/photo_upload_preview_tile.dart';
 import '../../../photos/presentation/photos_gallery_controller.dart';
 import '../../../photos/presentation/photos_upload_controller.dart';
 import '../../../photos/presentation/photo_upload_status_badge.dart';
@@ -394,6 +396,9 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
     final isMine = photo.guestId == userId;
     final isCollectionOwner = widget.collection.ownerId == userId;
     final imageUrl = photo.smallUrl ?? photo.mediumUrl ?? photo.originalUrl;
+    final localFile = upload == null || upload.localPath.isEmpty
+        ? null
+        : File(upload.localPath);
     return GestureDetector(
       onLongPress: isMine || isCollectionOwner
           ? () => setState(() {
@@ -419,9 +424,21 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
           ColoredBox(
             color: OnesColors.surfaceWarm,
             child: imageUrl == null
-                ? const Center(
-                    child: Icon(Icons.hourglass_top, color: OnesColors.inkSoft),
-                  )
+                ? localFile == null
+                    ? const Center(
+                        child: Icon(
+                          Icons.hourglass_top,
+                          color: OnesColors.inkSoft,
+                        ),
+                      )
+                    : Image.file(
+                        localFile,
+                        fit: BoxFit.cover,
+                        cacheWidth: 360,
+                        errorBuilder: (_, __, ___) => const Center(
+                          child: Icon(Icons.broken_image_outlined),
+                        ),
+                      )
                 : CachedNetworkImage(
                     imageUrl: imageUrl,
                     fit: BoxFit.cover,
@@ -524,13 +541,20 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
         final photos = _gallery.items;
         final userId = context.read<AuthController>().user?.userId;
         final translations = context.watch<TranslationsService>();
+        final messenger = ScaffoldMessenger.of(context);
         final pendingUploads = _uploader.activeByEvent(_ownerRef);
         final localById = <String, PhotoUploadItem>{
           for (final upload in pendingUploads) upload.photoId: upload,
         };
         final remoteIds = photos.map((photo) => photo.photoId).toSet();
+        final selectedGuestIds = _gallery.guestIds;
         final localOnlyUploads = pendingUploads
-            .where((upload) => !remoteIds.contains(upload.photoId))
+            .where((upload) =>
+                !remoteIds.contains(upload.photoId) &&
+                _gallery.filter != PhotosGalleryFilter.sharedByMe &&
+                (selectedGuestIds.isEmpty ||
+                    (upload.ownerId != null &&
+                        selectedGuestIds.contains(upload.ownerId))))
             .toList(growable: false);
         _scheduleProcessingRecheck(photos);
         if (!_gallery.loading &&
@@ -619,49 +643,81 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
                     ),
                   ),
                 ),
-              if (localOnlyUploads.isNotEmpty)
+              if (localOnlyUploads.isNotEmpty) ...[
                 SliverToBoxAdapter(
-                  child: Card(
-                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Fotos pendientes',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
-                          for (var i = 0; i < localOnlyUploads.length; i++)
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Foto ${i + 1}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                PhotoUploadStatusBadge(
-                                  status: localOnlyUploads[i].status,
-                                  progress: _uploader.uploadProgressByPhotoId(
-                                    localOnlyUploads[i].photoId,
-                                  ),
-                                  onRetry: localOnlyUploads[i].status ==
-                                          'failed'
-                                      ? () => _uploader.retryFailedByPhotoId(
-                                            eventId: _ownerRef,
-                                            photoId:
-                                                localOnlyUploads[i].photoId,
-                                          )
-                                      : null,
-                                ),
-                              ],
-                            ),
-                        ],
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Cargas recientes',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Las fotos se ordenan por su fecha original. '
+                          'Conservamos aqui una vista local hasta que aparezcan '
+                          'en la galeria.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                 ),
+                SliverPadding(
+                  padding: const EdgeInsets.all(2),
+                  sliver: SliverGrid(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final upload = localOnlyUploads[index];
+                        return PhotoUploadPreviewTile(
+                          upload: upload,
+                          label: 'Foto ${index + 1}',
+                          progress:
+                              _uploader.uploadProgressByPhotoId(upload.photoId),
+                          onRetry: upload.status == 'failed'
+                              ? () => _uploader.retryFailedByPhotoId(
+                                    eventId: _ownerRef,
+                                    photoId: upload.photoId,
+                                  )
+                              : null,
+                          resyncing: _uploader.isResyncingPhoto(upload.photoId),
+                          onResync: upload.status == 'uploaded' &&
+                                  (upload.s3KeyOriginal?.isNotEmpty ?? false)
+                              ? () async {
+                                  final sent =
+                                      await _uploader.retryCompletionByPhotoId(
+                                    eventId: _ownerRef,
+                                    photoId: upload.photoId,
+                                  );
+                                  if (!mounted) return;
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        sent
+                                            ? 'Solicitud de sincronizacion enviada.'
+                                            : 'No se pudo sincronizar. Intenta de nuevo.',
+                                      ),
+                                    ),
+                                  );
+                                  await _refresh();
+                                }
+                              : null,
+                        );
+                      },
+                      childCount: localOnlyUploads.length,
+                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      crossAxisSpacing: 2,
+                      mainAxisSpacing: 8,
+                      childAspectRatio: .8,
+                    ),
+                  ),
+                ),
+              ],
               if (_gallery.error != null && photos.isEmpty)
                 SliverFillRemaining(
                   hasScrollBody: false,
