@@ -148,6 +148,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
   bool _allowGuestInvites = true;
   bool _includeTournament = false;
   bool _includeSecretSanta = false;
+  bool _createMasterRace = false;
 
   List<String> _frameIds = const [];
 
@@ -221,13 +222,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
 
   DateTime? _combineLocal(DateTime? date, TimeOfDay? time) {
     if (date == null || time == null) return null;
-    return DateTime(
-      date.year,
-      date.month,
-      date.day,
-      time.hour,
-      time.minute,
-    );
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
   }
 
   String _dateTimeSummary(BuildContext context) {
@@ -291,9 +286,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
   String _resolveLocation() {
     final value = _locationController.text.trim();
     if (value.isNotEmpty) return value;
-    return context
-        .read<TranslationsService>()
-        .translate('create_event.location_tbd');
+    return context.read<TranslationsService>().translate(
+          'create_event.location_tbd',
+        );
   }
 
   void _ensureEndDefaults() {
@@ -330,7 +325,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
   }
 
   Future<void> _uploadCoverForEvent(
-      BuildContext context, String eventId) async {
+    BuildContext context,
+    String eventId,
+  ) async {
     final coversRepo = context.read<EventCoversApiRepository>();
     final dio = Dio();
     final bytes = _localImageBytes;
@@ -348,16 +345,16 @@ class _CreateEventPageState extends State<CreateEventPage> {
       presign.uploadUrl,
       data: bytes,
       options: Options(
-        headers: {
-          'Content-Type': ct,
-        },
+        headers: {'Content-Type': ct},
         // Do NOT attach auth here; presigned URL needs none
       ),
     );
 
     // 3) Confirm setFromUpload
     await coversRepo.setFromUpload(
-        eventId: eventId, uploadKey: presign.uploadKey);
+      eventId: eventId,
+      uploadKey: presign.uploadKey,
+    );
 
     // 4) Clear local selection
     setState(() {
@@ -402,10 +399,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
             height: 1.0,
           ),
         )
-        .apply(
-          bodyColor: OnesColors.black,
-          displayColor: OnesColors.black,
-        );
+        .apply(bodyColor: OnesColors.black, displayColor: OnesColors.black);
     final scheme = base.colorScheme.copyWith(
       primary: OnesColors.purpleMid,
       secondary: OnesColors.purpleMid,
@@ -426,9 +420,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          foregroundColor: OnesColors.purpleMid,
-        ),
+        style: TextButton.styleFrom(foregroundColor: OnesColors.purpleMid),
       ),
       timePickerTheme: base.timePickerTheme.copyWith(
         dialTextColor: OnesColors.black,
@@ -451,10 +443,8 @@ class _CreateEventPageState extends State<CreateEventPage> {
       initialDate: _startDate ?? now,
       firstDate: DateTime(1970, 1, 1),
       lastDate: DateTime(now.year + 50, 12, 31),
-      builder: (context, child) => Theme(
-        data: _pickerTheme(context),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          Theme(data: _pickerTheme(context), child: child!),
     );
     if (!mounted || pickedDate == null) return;
 
@@ -469,10 +459,8 @@ class _CreateEventPageState extends State<CreateEventPage> {
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: _startTime ?? TimeOfDay.now(),
-      builder: (context, child) => Theme(
-        data: _pickerTheme(context),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          Theme(data: _pickerTheme(context), child: child!),
     );
     if (!mounted || pickedTime == null) return;
 
@@ -490,14 +478,15 @@ class _CreateEventPageState extends State<CreateEventPage> {
         initialEnd ?? _combineLocal(_startDate, _startTime) ?? now;
     final pickedDate = await showDatePicker(
       context: context,
-      initialDate:
-          DateTime(initialDate.year, initialDate.month, initialDate.day),
+      initialDate: DateTime(
+        initialDate.year,
+        initialDate.month,
+        initialDate.day,
+      ),
       firstDate: DateTime(1970, 1, 1),
       lastDate: DateTime(now.year + 50, 12, 31),
-      builder: (context, child) => Theme(
-        data: _pickerTheme(context),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          Theme(data: _pickerTheme(context), child: child!),
     );
     if (!mounted || pickedDate == null) return;
 
@@ -511,10 +500,8 @@ class _CreateEventPageState extends State<CreateEventPage> {
     final pickedTime = await showTimePicker(
       context: context,
       initialTime: _endTime ?? _startTime ?? TimeOfDay.now(),
-      builder: (context, child) => Theme(
-        data: _pickerTheme(context),
-        child: child!,
-      ),
+      builder: (context, child) =>
+          Theme(data: _pickerTheme(context), child: child!),
     );
     if (!mounted || pickedTime == null) return;
 
@@ -637,25 +624,22 @@ class _CreateEventPageState extends State<CreateEventPage> {
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
-          content: Text(
-            () {
-              final count = newInvitees.length;
-              if (removedSelf) {
-                final template = count == 1
-                    ? t.translate(
-                        'create_event.invite_success_one_skipped_self')
-                    : t.translate(
-                        'create_event.invite_success_many_skipped_self',
-                      );
-                return template.replaceAll('{count}', count.toString());
-              }
-
+          content: Text(() {
+            final count = newInvitees.length;
+            if (removedSelf) {
               final template = count == 1
-                  ? t.translate('create_event.invite_success_one')
-                  : t.translate('create_event.invite_success_many');
+                  ? t.translate('create_event.invite_success_one_skipped_self')
+                  : t.translate(
+                      'create_event.invite_success_many_skipped_self',
+                    );
               return template.replaceAll('{count}', count.toString());
-            }(),
-          ),
+            }
+
+            final template = count == 1
+                ? t.translate('create_event.invite_success_one')
+                : t.translate('create_event.invite_success_many');
+            return template.replaceAll('{count}', count.toString());
+          }()),
         ),
       );
   }
@@ -683,6 +667,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
     final controller = context.watch<EventsController>();
     final coversController = context.watch<EventCoversController>();
     final t = context.watch<TranslationsService>();
+    final isAdmin = context.watch<AuthController>().isAdmin;
 
     final lang = t.getCurrentLanguage();
     if (_lastLanguage != lang) {
@@ -820,20 +805,24 @@ class _CreateEventPageState extends State<CreateEventPage> {
                         runSpacing: 8,
                         children: [
                           ActionChip(
-                            label:
-                                Text(t.translate('create_event.quick_today')),
+                            label: Text(
+                              t.translate('create_event.quick_today'),
+                            ),
                             onPressed: () =>
                                 _applyQuickStartDate(DateTime.now()),
                           ),
                           ActionChip(
                             label: Text(
-                                t.translate('create_event.quick_tomorrow')),
+                              t.translate('create_event.quick_tomorrow'),
+                            ),
                             onPressed: () => _applyQuickStartDate(
-                                DateTime.now().add(const Duration(days: 1))),
+                              DateTime.now().add(const Duration(days: 1)),
+                            ),
                           ),
                           ActionChip(
                             label: Text(
-                                t.translate('create_event.quick_this_weekend')),
+                              t.translate('create_event.quick_this_weekend'),
+                            ),
                             onPressed: () =>
                                 _applyQuickStartDate(_nextWeekendStart()),
                           ),
@@ -844,24 +833,30 @@ class _CreateEventPageState extends State<CreateEventPage> {
                           ),
                           ActionChip(
                             label: Text(
-                                t.translate('create_event.quick_plus_30m')),
+                              t.translate('create_event.quick_plus_30m'),
+                            ),
                             onPressed: () {
                               final base = _combineLocal(
-                                      _startDate ?? DateTime.now(),
-                                      _startTime ?? _roundedNowTime()) ??
+                                    _startDate ?? DateTime.now(),
+                                    _startTime ?? _roundedNowTime(),
+                                  ) ??
                                   DateTime.now();
-                              final next =
-                                  base.add(const Duration(minutes: 30));
+                              final next = base.add(
+                                const Duration(minutes: 30),
+                              );
                               _applyQuickStartDate(next);
                               _applyQuickStartTime(
-                                  TimeOfDay.fromDateTime(next));
+                                TimeOfDay.fromDateTime(next),
+                              );
                             },
                           ),
                           ActionChip(
-                            label:
-                                Text(t.translate('create_event.quick_evening')),
+                            label: Text(
+                              t.translate('create_event.quick_evening'),
+                            ),
                             onPressed: () => _applyQuickStartTime(
-                                const TimeOfDay(hour: 19, minute: 0)),
+                              const TimeOfDay(hour: 19, minute: 0),
+                            ),
                           ),
                         ],
                       ),
@@ -919,8 +914,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
                       const SizedBox(height: 8),
                       OnesTextFormField(
                         controller: _locationController,
-                        hintText:
-                            t.translate('create_event.hint_location_optional'),
+                        hintText: t.translate(
+                          'create_event.hint_location_optional',
+                        ),
                         prefixIcon: const Icon(
                           Icons.location_on,
                           color: OnesColors.purpleDeep,
@@ -929,44 +925,46 @@ class _CreateEventPageState extends State<CreateEventPage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                CreateEventFormSection(
-                  title: t.translate('create_event.section_guests'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            t.translate('create_event.allow_guest_invites'),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: OnesColors.black,
+                if (!_createMasterRace) ...[
+                  const SizedBox(height: 14),
+                  CreateEventFormSection(
+                    title: t.translate('create_event.section_guests'),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              t.translate('create_event.allow_guest_invites'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: OnesColors.black,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                          Switch(
-                            value: _allowGuestInvites,
-                            onChanged: (value) {
-                              setState(() {
-                                _allowGuestInvites = value;
-                              });
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      CreateEventInviteGuestsCard(
-                        emailController: _inviteEmailController,
-                        inviteError: _inviteError,
-                        invitees: _invitees,
-                        onInvite: _addInvitee,
-                        onRemove: _removeInvitee,
-                      ),
-                    ],
+                            const SizedBox(width: 10),
+                            Switch(
+                              value: _allowGuestInvites,
+                              onChanged: (value) {
+                                setState(() {
+                                  _allowGuestInvites = value;
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        CreateEventInviteGuestsCard(
+                          emailController: _inviteEmailController,
+                          inviteError: _inviteError,
+                          invitees: _invitees,
+                          onInvite: _addInvitee,
+                          onRemove: _removeInvitee,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 14),
+                  const SizedBox(height: 14),
+                ],
                 CreateEventFormSection(
                   title: t.translate('create_event.section_frames'),
                   child: Column(
@@ -998,50 +996,78 @@ class _CreateEventPageState extends State<CreateEventPage> {
                           onPressed: controller.loading
                               ? null
                               : () => _pickFrames(context),
-                          child:
-                              Text(t.translate('create_event.select_frames')),
+                          child: Text(
+                            t.translate('create_event.select_frames'),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                CreateEventFormSection(
-                  title: 'Complementos',
-                  child: SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: _includeTournament,
-                    onChanged: (value) =>
-                        setState(() => _includeTournament = value),
-                    title: const Text('Torneo 4 Equipos'),
-                    subtitle: const Text(
-                      'Agrega pronósticos y tabla de posiciones al evento.',
-                    ),
-                  ),
-                ),
-                CreateEventFormSection(
-                  title: t.translate(
-                    'create_event.secret_santa_title',
-                    fallback: 'Amigo Secreto',
-                  ),
-                  child: SwitchListTile(
-                    key: const Key('create_event.secret_santa_complement'),
-                    contentPadding: EdgeInsets.zero,
-                    value: _includeSecretSanta,
-                    onChanged: (value) =>
-                        setState(() => _includeSecretSanta = value),
-                    title: Text(t.translate(
-                      'create_event.secret_santa_enable',
-                      fallback: 'Activar Amigo Secreto',
-                    )),
-                    subtitle: Text(
-                      t.translate(
-                        'create_event.secret_santa_subtitle',
-                        fallback:
-                            'Configura un intercambio privado dentro del evento.',
+                if (!_createMasterRace) ...[
+                  CreateEventFormSection(
+                    title: 'Complementos',
+                    child: SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _includeTournament,
+                      onChanged: (value) =>
+                          setState(() => _includeTournament = value),
+                      title: const Text('Torneo 4 Equipos'),
+                      subtitle: const Text(
+                        'Agrega pronósticos y tabla de posiciones al evento.',
                       ),
                     ),
                   ),
-                ),
+                  CreateEventFormSection(
+                    title: t.translate(
+                      'create_event.secret_santa_title',
+                      fallback: 'Amigo Secreto',
+                    ),
+                    child: SwitchListTile(
+                      key: const Key('create_event.secret_santa_complement'),
+                      contentPadding: EdgeInsets.zero,
+                      value: _includeSecretSanta,
+                      onChanged: (value) =>
+                          setState(() => _includeSecretSanta = value),
+                      title: Text(
+                        t.translate(
+                          'create_event.secret_santa_enable',
+                          fallback: 'Activar Amigo Secreto',
+                        ),
+                      ),
+                      subtitle: Text(
+                        t.translate(
+                          'create_event.secret_santa_subtitle',
+                          fallback:
+                              'Configura un intercambio privado dentro del evento.',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                if (isAdmin)
+                  CreateEventFormSection(
+                    title: 'Administración Ones',
+                    child: SwitchListTile(
+                      key: const Key('create_event.master_race'),
+                      contentPadding: EdgeInsets.zero,
+                      value: _createMasterRace,
+                      onChanged: (value) => setState(() {
+                        _createMasterRace = value;
+                        _allowGuestInvites = !value;
+                        if (value) {
+                          _invitees.clear();
+                          _inviteError = null;
+                          _includeTournament = false;
+                          _includeSecretSanta = false;
+                        }
+                      }),
+                      title: const Text('Evento Máster de Carrera'),
+                      subtitle: const Text(
+                        'Publicable en Discovery y administrado por Ones.',
+                      ),
+                    ),
+                  ),
                 if (!isKeyboardOpen) ...[
                   const SizedBox(height: 20),
                   SizedBox(
@@ -1054,8 +1080,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
                         disabledBackgroundColor:
                             OnesColors.purpleMid.withOpacity(0.5),
                         shape: const RoundedRectangleBorder(
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(12)),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
                         ),
                       ),
                       onPressed: (controller.loading || !_isFormReady)
@@ -1154,6 +1181,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         _frameIds,
         includeTournament: _includeTournament,
         includeSecretSanta: _includeSecretSanta,
+        masterType: _createMasterRace ? 'RACE' : null,
       );
       if (!mounted || !context.mounted) return;
       if (_localImageBytes != null && _localImageBytes!.isNotEmpty) {
@@ -1181,9 +1209,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
     }
   }
 
-  Future<void> _generateCover(
-    BuildContext context,
-  ) async {
+  Future<void> _generateCover(BuildContext context) async {
     final covers = context.read<EventCoversController>();
     final auth = context.read<AuthController>();
     final t = context.read<TranslationsService>();
@@ -1227,8 +1253,9 @@ class _CreateEventPageState extends State<CreateEventPage> {
         ..clearSnackBars()
         ..showSnackBar(
           SnackBar(
-            content:
-                Text(t.translate('create_event.error_generate_cover_failed')),
+            content: Text(
+              t.translate('create_event.error_generate_cover_failed'),
+            ),
           ),
         );
       rethrow;

@@ -118,6 +118,46 @@ Parameters:
       - 'true'
       - 'false'
 
+  MasterRekognitionEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+
+  MasterAutoFulfillmentEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+
+  MasterRekognitionMinConfidence:
+    Type: Number
+    Default: 95
+    MinValue: 50
+    MaxValue: 99.9
+
+  MasterPhotoAnalysisMaxConcurrency:
+    Type: Number
+    Default: 25
+    MinValue: 2
+    MaxValue: 1000
+
+  MasterPhotoAnalysisMaxReceiveCount:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 1000
+
+  MasterTransferMaxConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 2
+    MaxValue: 1000
+
+  MasterTransferMaxReceiveCount:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 1000
+
   PhotoDateResolverMaxConcurrency:
     Type: Number
     Default: 10
@@ -233,6 +273,13 @@ Resources:
         PhotoThumbnailsInitialRetryDelaySeconds: !Ref PhotoThumbnailsInitialRetryDelaySeconds
         PhotoThumbnailsMaxRetryDelaySeconds: !Ref PhotoThumbnailsMaxRetryDelaySeconds
         PhotoDateResolverEnabled: !Ref PhotoDateResolverEnabled
+        MasterRekognitionEnabled: !Ref MasterRekognitionEnabled
+        MasterAutoFulfillmentEnabled: !Ref MasterAutoFulfillmentEnabled
+        MasterRekognitionMinConfidence: !Ref MasterRekognitionMinConfidence
+        MasterPhotoAnalysisMaxConcurrency: !Ref MasterPhotoAnalysisMaxConcurrency
+        MasterPhotoAnalysisMaxReceiveCount: !Ref MasterPhotoAnalysisMaxReceiveCount
+        MasterTransferMaxConcurrency: !Ref MasterTransferMaxConcurrency
+        MasterTransferMaxReceiveCount: !Ref MasterTransferMaxReceiveCount
         PhotoDateResolverMaxConcurrency: !Ref PhotoDateResolverMaxConcurrency
         PhotoDateResolverMaxReceiveCount: !Ref PhotoDateResolverMaxReceiveCount
         PhotoDateResolverModelId: !Ref PhotoDateResolverModelId

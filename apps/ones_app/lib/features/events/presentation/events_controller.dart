@@ -9,6 +9,8 @@ import '../application/list_events_use_case.dart';
 import '../application/update_event_use_case.dart';
 import '../domain/event.dart';
 import '../domain/events_repository.dart';
+import '../domain/master_event_discovery.dart';
+import '../domain/master_events_repository.dart';
 
 class EventsController extends ChangeNotifier {
   final ListEventsUseCase listEvents;
@@ -98,6 +100,277 @@ class EventsController extends ChangeNotifier {
         _setLoading(_activeLoads > 0);
       }
     }
+  }
+
+  Future<MasterEventsPage> listMasterEvents({
+    int limit = 20,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master Events Discovery is not available');
+    }
+    return (repository as MasterEventsRepository)
+        .listMasterEvents(limit: limit, cursor: cursor);
+  }
+
+  Future<String> createMasterClone(
+    String masterEventId, {
+    required String idempotencyKey,
+  }) async {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master Event cloning is not available');
+    }
+    final session = _sessionEpoch;
+    final eventId =
+        await (repository as MasterEventsRepository).createMasterClone(
+      masterEventId,
+      idempotencyKey: idempotencyKey,
+    );
+    if (session == _sessionEpoch) {
+      unawaited(refresh().catchError((_) {}));
+    }
+    return eventId;
+  }
+
+  Future<MasterPackageRequest> createMasterPackageRequest({
+    required String cloneEventId,
+    required List<String> bibNumbers,
+    required String idempotencyKey,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master package requests are not available');
+    }
+    return (repository as MasterEventsRepository).createMasterPackageRequest(
+      cloneEventId: cloneEventId,
+      bibNumbers: bibNumbers,
+      idempotencyKey: idempotencyKey,
+    );
+  }
+
+  Future<MasterPackageRequestsPage> listMasterPackageRequests(
+    String cloneEventId, {
+    int limit = 20,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master package requests are not available');
+    }
+    return (repository as MasterEventsRepository).listMasterPackageRequests(
+      cloneEventId,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MasterPackageRequest> updateMasterPackageRequestBibs({
+    required String cloneEventId,
+    required String requestId,
+    required int revision,
+    required List<String> bibNumbers,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master package requests are not available');
+    }
+    return (repository as MasterEventsRepository)
+        .updateMasterPackageRequestBibs(
+      cloneEventId: cloneEventId,
+      requestId: requestId,
+      revision: revision,
+      bibNumbers: bibNumbers,
+    );
+  }
+
+  Future<MasterPackageRequestsPage> listAdminMasterPackageRequests(
+    String masterEventId, {
+    String status = 'PENDING',
+    int limit = 20,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master package request administration is unavailable');
+    }
+    return (repository as MasterEventsRepository)
+        .listAdminMasterPackageRequests(
+      masterEventId,
+      status: status,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MasterPackageRequest> transitionMasterPackageRequest({
+    required String masterEventId,
+    required String requestId,
+    required int revision,
+    required bool approve,
+    String? rejectionReason,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master package request administration is unavailable');
+    }
+    return (repository as MasterEventsRepository)
+        .transitionMasterPackageRequest(
+      masterEventId: masterEventId,
+      requestId: requestId,
+      revision: revision,
+      approve: approve,
+      rejectionReason: rejectionReason,
+    );
+  }
+
+  Future<MasterAuditPage> listMasterAudit(
+    String masterEventId, {
+    String? bibNumber,
+    String? actorEmail,
+    String? cloneEventId,
+    String? requestId,
+    String? photoId,
+    int limit = 20,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master audit is unavailable');
+    }
+    return (repository as MasterEventsRepository).listMasterAudit(
+      masterEventId,
+      bibNumber: bibNumber,
+      actorEmail: actorEmail,
+      cloneEventId: cloneEventId,
+      requestId: requestId,
+      photoId: photoId,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MasterBibDetectionsPage> listMasterBibDetections(
+    String masterEventId, {
+    String status = 'REVIEW_REQUIRED',
+    int limit = 50,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master photo analysis is unavailable');
+    }
+    return (repository as MasterEventsRepository).listMasterBibDetections(
+      masterEventId,
+      status: status,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MasterBibDetection> reviewMasterBibDetection({
+    required String masterEventId,
+    required String detectionId,
+    required int revision,
+    required String bibNumber,
+    required String status,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master photo analysis is unavailable');
+    }
+    return (repository as MasterEventsRepository).reviewMasterBibDetection(
+      masterEventId: masterEventId,
+      detectionId: detectionId,
+      revision: revision,
+      bibNumber: bibNumber,
+      status: status,
+    );
+  }
+
+  Future<MasterPhotoBackfillPage> enqueueMasterPhotoBackfill(
+    String masterEventId, {
+    int limit = 100,
+    String? cursor,
+  }) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master photo analysis is unavailable');
+    }
+    return (repository as MasterEventsRepository).enqueueMasterPhotoBackfill(
+      masterEventId,
+      limit: limit,
+      cursor: cursor,
+    );
+  }
+
+  Future<MasterEventConfiguration> updateMasterEvent({
+    required String eventId,
+    required bool published,
+    required String packageName,
+    required String packagePrice,
+    required String packageCurrency,
+  }) async {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master Event administration is not available');
+    }
+    final session = _sessionEpoch;
+    final configuration =
+        await (repository as MasterEventsRepository).updateMasterEvent(
+      eventId: eventId,
+      published: published,
+      packageName: packageName,
+      packagePrice: packagePrice,
+      packageCurrency: packageCurrency,
+    );
+    if (session != _sessionEpoch) return configuration;
+    final updated = await getEvent.execute(eventId);
+    if (session == _sessionEpoch) {
+      final list = [..._events];
+      final index = list.indexWhere((event) => event.id == eventId);
+      if (index >= 0) {
+        list[index] = updated;
+        _events = list;
+      }
+      if (_selected?.id == eventId) _selected = updated;
+      _safeNotify();
+    }
+    return configuration;
+  }
+
+  Future<List<MasterCollaborator>> listMasterCollaborators(String eventId) {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master collaborator administration is not available');
+    }
+    return (repository as MasterEventsRepository)
+        .listMasterCollaborators(eventId);
+  }
+
+  Future<void> assignMasterPhotographer({
+    required String eventId,
+    required String userId,
+  }) async {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master collaborator administration is not available');
+    }
+    await (repository as MasterEventsRepository)
+        .assignMasterPhotographer(eventId: eventId, userId: userId);
+  }
+
+  Future<void> revokeMasterPhotographer({
+    required String eventId,
+    required String userId,
+  }) async {
+    final repository = eventsRepository;
+    if (repository is! MasterEventsRepository) {
+      throw StateError('Master collaborator administration is not available');
+    }
+    await (repository as MasterEventsRepository)
+        .revokeMasterPhotographer(eventId: eventId, userId: userId);
   }
 
   void _updateLiveNotification() {
@@ -191,6 +464,7 @@ class EventsController extends ChangeNotifier {
     List<String> frameIds, {
     bool includeTournament = false,
     bool includeSecretSanta = false,
+    String? masterType,
   }) async {
     final session = _sessionEpoch;
     _activeLoads++;
@@ -209,6 +483,7 @@ class EventsController extends ChangeNotifier {
         frameIds,
         includeTournament: includeTournament,
         includeSecretSanta: includeSecretSanta,
+        masterType: masterType,
       );
       if (session == _sessionEpoch) _events = [created, ..._events];
       return created;

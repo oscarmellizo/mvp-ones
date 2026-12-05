@@ -3,6 +3,8 @@ package com.ones.api.adapters.inbound.rest.events;
 import java.time.Instant;
 import java.util.List;
 
+import com.ones.api.domain.events.Event;
+
 public record EventResponse(
         String id,
         String ownerId,
@@ -16,6 +18,15 @@ public record EventResponse(
         boolean allowGuestInvites,
         boolean inviteLinkEnabled,
         List<String> frameIds,
-        String eventCode
+        String eventCode,
+        Event.Mode mode,
+        Event.MasterEventType masterType,
+        String masterEventId,
+        Long masterRevision,
+        boolean masterPublished,
+        Instant salesCloseAt,
+        String packageName,
+        String packagePrice,
+        String packageCurrency
 ) {
 }

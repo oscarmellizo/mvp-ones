@@ -12,6 +12,15 @@ class Event {
   final bool inviteLinkEnabled;
   final List<String> frameIds;
   final String? eventCode;
+  final String mode;
+  final String? masterType;
+  final String? masterEventId;
+  final int? masterRevision;
+  final bool masterPublished;
+  final DateTime? salesCloseAt;
+  final String? packageName;
+  final String? packagePrice;
+  final String? packageCurrency;
 
   const Event({
     required this.id,
@@ -27,5 +36,17 @@ class Event {
     this.inviteLinkEnabled = true,
     this.frameIds = const [],
     this.eventCode,
+    this.mode = 'NORMAL',
+    this.masterType,
+    this.masterEventId,
+    this.masterRevision,
+    this.masterPublished = false,
+    this.salesCloseAt,
+    this.packageName,
+    this.packagePrice,
+    this.packageCurrency,
   });
+
+  bool get isMaster => mode == 'MASTER';
+  bool get isClone => mode == 'CLONE';
 }

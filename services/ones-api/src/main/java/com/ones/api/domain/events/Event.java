@@ -19,6 +19,14 @@ public class Event {
     private final boolean inviteLinkEnabled;
     private final List<String> frameIds;
     private final String eventCode;
+    private final MasterEventType masterType;
+    private final String masterEventId;
+    private final Long masterRevision;
+    private final boolean masterPublished;
+    private final Instant salesCloseAt;
+    private final String packageName;
+    private final String packagePrice;
+    private final String packageCurrency;
 
     public Event(
             String eventId,
@@ -35,6 +43,57 @@ public class Event {
             List<String> frameIds,
             String eventCode
     ) {
+        this(eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
+                coverKey, allowGuestInvites, inviteLinkEnabled, frameIds, eventCode,
+                null, null, null);
+    }
+
+    public Event(
+            String eventId,
+            String ownerId,
+            Instant createdAt,
+            String title,
+            String objective,
+            String location,
+            Instant startAt,
+            Instant endAt,
+            String coverKey,
+            boolean allowGuestInvites,
+            boolean inviteLinkEnabled,
+            List<String> frameIds,
+            String eventCode,
+            MasterEventType masterType,
+            String masterEventId,
+            Long masterRevision
+    ) {
+        this(eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
+                coverKey, allowGuestInvites, inviteLinkEnabled, frameIds, eventCode,
+                masterType, masterEventId, masterRevision, false, null, null, null, null);
+    }
+
+    public Event(
+            String eventId,
+            String ownerId,
+            Instant createdAt,
+            String title,
+            String objective,
+            String location,
+            Instant startAt,
+            Instant endAt,
+            String coverKey,
+            boolean allowGuestInvites,
+            boolean inviteLinkEnabled,
+            List<String> frameIds,
+            String eventCode,
+            MasterEventType masterType,
+            String masterEventId,
+            Long masterRevision,
+            boolean masterPublished,
+            Instant salesCloseAt,
+            String packageName,
+            String packagePrice,
+            String packageCurrency
+    ) {
         this.eventId = Objects.requireNonNull(eventId);
         this.ownerId = Objects.requireNonNull(ownerId);
         this.createdAt = Objects.requireNonNull(createdAt);
@@ -48,6 +107,17 @@ public class Event {
         this.inviteLinkEnabled = inviteLinkEnabled;
         this.frameIds = frameIds == null ? List.of() : List.copyOf(frameIds);
         this.eventCode = eventCode;
+        this.masterType = masterType;
+        this.masterEventId = masterEventId;
+        this.masterRevision = masterRevision;
+        this.masterPublished = masterPublished;
+        this.salesCloseAt = salesCloseAt;
+        this.packageName = packageName;
+        this.packagePrice = packagePrice;
+        this.packageCurrency = packageCurrency;
+        if (masterEventId != null && masterType != null) {
+            throw new IllegalArgumentException("A clone cannot be a Master Event");
+        }
     }
 
     public String getEventCode() {
@@ -100,5 +170,67 @@ public class Event {
 
     public List<String> getFrameIds() {
         return frameIds;
+    }
+
+    public MasterEventType getMasterType() {
+        return masterType;
+    }
+
+    public String getMasterEventId() {
+        return masterEventId;
+    }
+
+    public Long getMasterRevision() {
+        return masterRevision;
+    }
+
+    public boolean isMasterPublished() {
+        return masterPublished;
+    }
+
+    public Instant getSalesCloseAt() {
+        return salesCloseAt;
+    }
+
+    public String getPackageName() {
+        return packageName;
+    }
+
+    public String getPackagePrice() {
+        return packagePrice;
+    }
+
+    public String getPackageCurrency() {
+        return packageCurrency;
+    }
+
+    public Event withMasterConfiguration(
+            boolean published,
+            Instant closeAt,
+            String nextPackageName,
+            String nextPackagePrice,
+            String nextPackageCurrency
+    ) {
+        if (getMode() != Mode.MASTER) throw new IllegalStateException("Event is not a Master Event");
+        return new Event(eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
+                coverKey, allowGuestInvites, inviteLinkEnabled, frameIds, eventCode,
+                masterType, null, masterRevision == null ? 1L : masterRevision + 1L,
+                published, closeAt, nextPackageName, nextPackagePrice, nextPackageCurrency);
+    }
+
+    public Mode getMode() {
+        if (masterEventId != null) return Mode.CLONE;
+        return masterType != null ? Mode.MASTER : Mode.NORMAL;
+    }
+
+    public enum Mode {
+        NORMAL,
+        MASTER,
+        CLONE
+    }
+
+    public enum MasterEventType {
+        RACE,
+        CONCERT
     }
 }

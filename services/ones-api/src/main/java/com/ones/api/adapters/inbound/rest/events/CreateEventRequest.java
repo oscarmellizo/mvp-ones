@@ -5,6 +5,7 @@ import java.util.List;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import com.ones.api.domain.events.Event;
 
 public record CreateEventRequest(
         @NotBlank String title,
@@ -17,6 +18,7 @@ public record CreateEventRequest(
         Boolean allowGuestInvites,
         List<String> frameIds,
         Boolean includeTournament,
-        Boolean includeSecretSanta
+        Boolean includeSecretSanta,
+        Event.MasterEventType masterType
 ) {
 }

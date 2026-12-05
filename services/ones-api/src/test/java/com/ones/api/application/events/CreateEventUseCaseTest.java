@@ -61,6 +61,23 @@ class CreateEventUseCaseTest {
         verify(complements).setEnabled(created.getEventId(), "user-123", "tournament", true);
     }
 
+    @Test
+    void createsMasterEventWithRaceType() {
+        EventsRepository repo = new InMemoryEventsRepository();
+        Clock clock = Clock.fixed(Instant.parse("2025-01-01T00:00:00Z"), ZoneOffset.UTC);
+        CreateEventUseCase useCase = new CreateEventUseCase(repo, null, null, clock, null, null, null, null);
+
+        Event created = useCase.execute(
+                "admin-1", "Carrera", "Carrera atlética", "Bogotá",
+                Instant.parse("2025-02-01T12:00:00Z"),
+                Instant.parse("2025-02-01T18:00:00Z"),
+                null, List.of(), false, List.of(), false, false, Event.MasterEventType.RACE);
+
+        assertEquals(Event.Mode.MASTER, created.getMode());
+        assertEquals(Event.MasterEventType.RACE, created.getMasterType());
+        assertEquals(1L, created.getMasterRevision());
+    }
+
     private static class InMemoryEventsRepository implements EventsRepository {
         private Event last;
 

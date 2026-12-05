@@ -12,7 +12,7 @@ class EventDetailHeader extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onBack;
-  final VoidCallback onBell;
+  final VoidCallback? onBell;
 
   const EventDetailHeader({
     super.key,
@@ -83,45 +83,46 @@ class EventDetailHeader extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.help_outline, color: OnesColors.black),
               ),
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  IconButton(
-                    onPressed: onBell,
-                    tooltip: translations.translate(
-                      'event_detail.action_invitations',
-                      fallback: 'Invitaciones',
+              if (onBell != null)
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    IconButton(
+                      onPressed: onBell,
+                      tooltip: translations.translate(
+                        'event_detail.action_invitations',
+                        fallback: 'Invitaciones',
+                      ),
+                      icon: const Icon(
+                        Icons.notifications_none,
+                        color: OnesColors.black,
+                      ),
                     ),
-                    icon: const Icon(
-                      Icons.notifications_none,
-                      color: OnesColors.black,
-                    ),
-                  ),
-                  if (unread > 0)
-                    Positioned(
-                      right: 10,
-                      top: 10,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: const BoxDecoration(
-                          color: OnesColors.danger,
-                          shape: BoxShape.circle,
-                        ),
-                        child: Text(
-                          unread > 99 ? '99+' : unread.toString(),
-                          style: const TextStyle(
-                            color: OnesColors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
+                    if (unread > 0)
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: const BoxDecoration(
+                            color: OnesColors.danger,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            unread > 99 ? '99+' : unread.toString(),
+                            style: const TextStyle(
+                              color: OnesColors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),

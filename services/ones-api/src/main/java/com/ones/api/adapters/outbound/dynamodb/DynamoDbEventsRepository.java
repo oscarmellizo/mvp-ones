@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -12,10 +13,12 @@ import org.springframework.stereotype.Repository;
 
 import com.ones.api.application.events.ports.EventsRepository;
 import com.ones.api.domain.events.Event;
+import com.ones.api.domain.masterevents.MasterAuditEntry;
 
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbIndex;
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbTable;
+import software.amazon.awssdk.enhanced.dynamodb.Expression;
 import software.amazon.awssdk.enhanced.dynamodb.Key;
 import software.amazon.awssdk.enhanced.dynamodb.model.BatchGetItemEnhancedRequest;
 import software.amazon.awssdk.enhanced.dynamodb.model.ReadBatch;
@@ -23,6 +26,16 @@ import software.amazon.awssdk.enhanced.dynamodb.model.PageIterable;
 import software.amazon.awssdk.enhanced.dynamodb.TableSchema;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryConditional;
 import software.amazon.awssdk.enhanced.dynamodb.model.QueryEnhancedRequest;
+import software.amazon.awssdk.enhanced.dynamodb.model.PutItemEnhancedRequest;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.model.AttributeValue;
+import software.amazon.awssdk.services.dynamodb.model.ConditionalCheckFailedException;
+import software.amazon.awssdk.services.dynamodb.model.Put;
+import software.amazon.awssdk.services.dynamodb.model.TransactWriteItem;
+import software.amazon.awssdk.services.dynamodb.model.TransactWriteItemsRequest;
+import software.amazon.awssdk.services.dynamodb.model.TransactionCanceledException;
+import software.amazon.awssdk.services.dynamodb.model.Update;
+import software.amazon.awssdk.services.dynamodb.model.UpdateItemRequest;
 
 @Repository
 public class DynamoDbEventsRepository implements EventsRepository {
@@ -31,12 +44,20 @@ public class DynamoDbEventsRepository implements EventsRepository {
 
     private final DynamoDbTable<DynamoEventItem> table;
     private final DynamoDbEnhancedClient enhancedClient;
+    private final DynamoDbClient dynamoDbClient;
+    private final String tableName;
+    private final String masterAuditTableName;
 
     public DynamoDbEventsRepository(
             DynamoDbEnhancedClient enhancedClient,
-            @Value("${ones.dynamodb.table-name:ones-events}") String tableName
+            DynamoDbClient dynamoDbClient,
+            @Value("${ones.dynamodb.table-name:ones-events}") String tableName,
+            @Value("${ones.dynamodb.master-audit-table-name:ones-master-audit}") String masterAuditTableName
     ) {
         this.enhancedClient = enhancedClient;
+        this.dynamoDbClient = dynamoDbClient;
+        this.tableName = tableName;
+        this.masterAuditTableName = masterAuditTableName;
         this.table = enhancedClient.table(tableName, TableSchema.fromBean(DynamoEventItem.class));
     }
 
@@ -45,6 +66,21 @@ public class DynamoDbEventsRepository implements EventsRepository {
         DynamoEventItem item = toItem(event);
         table.putItem(item);
         return event;
+    }
+
+    @Override
+    public boolean createIfAbsent(Event event) {
+        try {
+            table.putItem(PutItemEnhancedRequest.builder(DynamoEventItem.class)
+                    .item(toItem(event))
+                    .conditionExpression(Expression.builder()
+                            .expression("attribute_not_exists(eventId)")
+                            .build())
+                    .build());
+            return true;
+        } catch (ConditionalCheckFailedException alreadyExists) {
+            return false;
+        }
     }
 
     @Override
@@ -145,6 +181,80 @@ public class DynamoDbEventsRepository implements EventsRepository {
                 .count();
     }
 
+    @Override
+    public boolean updateMasterConfiguration(Event event, long expectedRevision) {
+        Map<String, AttributeValue> values = new java.util.HashMap<>();
+        values.put(":published", AttributeValue.builder().bool(event.isMasterPublished()).build());
+        values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
+        values.put(":name", AttributeValue.builder().s(event.getPackageName()).build());
+        values.put(":price", AttributeValue.builder().s(event.getPackagePrice()).build());
+        values.put(":currency", AttributeValue.builder().s(event.getPackageCurrency()).build());
+        values.put(":next", AttributeValue.builder().n(event.getMasterRevision().toString()).build());
+        values.put(":expected", AttributeValue.builder().n(Long.toString(expectedRevision)).build());
+        values.put(":type", AttributeValue.builder().s(event.getMasterType().name()).build());
+        String update = "SET masterPublished = :published, salesCloseAt = :close, "
+                + "packageName = :name, packagePrice = :price, packageCurrency = :currency, "
+                + "masterRevision = :next";
+        try {
+            dynamoDbClient.updateItem(UpdateItemRequest.builder()
+                    .tableName(tableName)
+                    .key(Map.of("eventId", AttributeValue.builder().s(event.getEventId()).build()))
+                    .updateExpression(update)
+                    .conditionExpression("masterType = :type AND masterRevision = :expected")
+                    .expressionAttributeValues(values)
+                    .build());
+            return true;
+        } catch (ConditionalCheckFailedException conflict) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean updateMasterConfiguration(
+            Event event,
+            long expectedRevision,
+            MasterAuditEntry auditEntry
+    ) {
+        Map<String, AttributeValue> values = new java.util.HashMap<>();
+        values.put(":published", AttributeValue.builder().bool(event.isMasterPublished()).build());
+        values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
+        values.put(":name", AttributeValue.builder().s(event.getPackageName()).build());
+        values.put(":price", AttributeValue.builder().s(event.getPackagePrice()).build());
+        values.put(":currency", AttributeValue.builder().s(event.getPackageCurrency()).build());
+        values.put(":next", AttributeValue.builder().n(event.getMasterRevision().toString()).build());
+        values.put(":expected", AttributeValue.builder().n(Long.toString(expectedRevision)).build());
+        values.put(":type", AttributeValue.builder().s(event.getMasterType().name()).build());
+        Update update = Update.builder()
+                .tableName(tableName)
+                .key(Map.of("eventId", AttributeValue.builder().s(event.getEventId()).build()))
+                .updateExpression("SET masterPublished = :published, salesCloseAt = :close, "
+                        + "packageName = :name, packagePrice = :price, packageCurrency = :currency, "
+                        + "masterRevision = :next")
+                .conditionExpression("masterType = :type AND masterRevision = :expected")
+                .expressionAttributeValues(values)
+                .build();
+        Put audit = Put.builder()
+                .tableName(masterAuditTableName)
+                .item(DynamoDbMasterCommercialRepository.auditItem(auditEntry))
+                .conditionExpression("attribute_not_exists(auditId)")
+                .build();
+        try {
+            dynamoDbClient.transactWriteItems(TransactWriteItemsRequest.builder()
+                    .transactItems(
+                            TransactWriteItem.builder().update(update).build(),
+                            TransactWriteItem.builder().put(audit).build())
+                    .build());
+            return true;
+        } catch (TransactionCanceledException conflict) {
+            if (conflict.cancellationReasons() != null
+                    && conflict.cancellationReasons().stream()
+                            .anyMatch(reason -> "ConditionalCheckFailed".equals(reason.code()))) {
+                return false;
+            }
+            throw conflict;
+        }
+    }
+
     static DynamoEventItem toItem(Event e) {
         DynamoEventItem item = new DynamoEventItem();
         item.setEventId(e.getEventId());
@@ -162,7 +272,14 @@ public class DynamoDbEventsRepository implements EventsRepository {
 
         item.setFrameIds(e.getFrameIds());
         item.setEventCode(e.getEventCode());
-
+        item.setMasterType(e.getMasterType() == null ? null : e.getMasterType().name());
+        item.setMasterEventId(e.getMasterEventId());
+        item.setMasterRevision(e.getMasterRevision());
+        item.setMasterPublished(e.isMasterPublished());
+        item.setSalesCloseAt(e.getSalesCloseAt() == null ? null : e.getSalesCloseAt().toString());
+        item.setPackageName(e.getPackageName());
+        item.setPackagePrice(e.getPackagePrice());
+        item.setPackageCurrency(e.getPackageCurrency());
         item.setGsi1pk(e.getOwnerId());
         item.setGsi1sk(e.getCreatedAt().toString());
         return item;
@@ -178,6 +295,10 @@ public class DynamoDbEventsRepository implements EventsRepository {
         boolean allowGuestInvites = item.getAllowGuestInvites() == null ? true : item.getAllowGuestInvites();
         boolean inviteLinkEnabled = item.getInviteLinkEnabled() == null ? true : item.getInviteLinkEnabled();
         java.util.List<String> frameIds = item.getFrameIds();
+        com.ones.api.domain.events.Event.MasterEventType masterType = item.getMasterType() == null
+                || item.getMasterType().isBlank()
+                ? null
+                : com.ones.api.domain.events.Event.MasterEventType.valueOf(item.getMasterType());
         return new Event(
                 item.getEventId(),
                 item.getOwnerId(),
@@ -191,7 +312,15 @@ public class DynamoDbEventsRepository implements EventsRepository {
                 allowGuestInvites,
                 inviteLinkEnabled,
                 frameIds,
-                item.getEventCode()
+                item.getEventCode(),
+                masterType,
+                item.getMasterEventId(),
+                item.getMasterRevision(),
+                Boolean.TRUE.equals(item.getMasterPublished()),
+                item.getSalesCloseAt() == null ? null : Instant.parse(item.getSalesCloseAt()),
+                item.getPackageName(),
+                item.getPackagePrice(),
+                item.getPackageCurrency()
         );
     }
 }

@@ -43,6 +43,8 @@ import '../widgets/event_detail_tabs.dart';
 import 'photo_capture_page.dart';
 import 'photo_capture_web_page.dart';
 import 'edit_event_page.dart';
+import 'master_event_admin_page.dart';
+import 'master_package_requests_page.dart';
 import '../../../invitations/presentation/widgets/invitations_sheet.dart';
 import '../../domain/event_exceptions.dart';
 import '../../domain/events_repository.dart';
@@ -453,10 +455,78 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                       subtitle: _eventSubtitle(
                                           event.startAt, event.location),
                                       onBack: () => Navigator.of(context).pop(),
-                                      onBell: () =>
-                                          showInvitationsSheet(context),
+                                      onBell: event.isMaster
+                                          ? null
+                                          : () => showInvitationsSheet(context),
                                     ),
                                   ),
+                                  if (event.isMaster && auth.isAdmin)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: horizontalPadding,
+                                      ),
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: OutlinedButton.icon(
+                                          icon: const Icon(Icons.tune),
+                                          label: const Text(
+                                              'Administrar carrera oficial'),
+                                          onPressed: () async {
+                                            final changed =
+                                                await Navigator.of(context)
+                                                    .push<bool>(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    MasterEventAdminPage(
+                                                  event: event,
+                                                ),
+                                              ),
+                                            );
+                                            if (changed == true &&
+                                                context.mounted) {
+                                              await controller.select(event.id);
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                    ),
+                                  if (event.isClone &&
+                                      auth.user?.userId == event.ownerId &&
+                                      event.masterEventId != null)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: horizontalPadding,
+                                      ),
+                                      child: SizedBox(
+                                        width: double.infinity,
+                                        child: OutlinedButton.icon(
+                                          icon: const Icon(Icons
+                                              .confirmation_number_outlined),
+                                          label: const Text(
+                                              'Solicitar fotos oficiales'),
+                                          onPressed: () {
+                                            Navigator.of(context).push<void>(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    MasterPackageRequestsPage(
+                                                  cloneEventId: event.id,
+                                                  masterEventId:
+                                                      event.masterEventId!,
+                                                  packageName:
+                                                      event.packageName ??
+                                                          'Paquete oficial',
+                                                  packagePrice:
+                                                      event.packagePrice ?? '',
+                                                  packageCurrency:
+                                                      event.packageCurrency ??
+                                                          '',
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ),
                                   Padding(
                                     padding: EdgeInsets.symmetric(
                                         horizontal: horizontalPadding),
@@ -543,6 +613,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                                       event.ownerId,
                                                   allowGuestInvites:
                                                       event.allowGuestInvites,
+                                                  isMaster: event.isMaster,
                                                   inviteLinkEnabled:
                                                       event.inviteLinkEnabled,
                                                   eventCode: event.eventCode,
@@ -2552,6 +2623,7 @@ class _DetailsTab extends StatefulWidget {
   final List<String> frameIds;
   final bool isOwner;
   final bool allowGuestInvites;
+  final bool isMaster;
   final bool inviteLinkEnabled;
   final String? eventCode;
 
@@ -2567,6 +2639,7 @@ class _DetailsTab extends StatefulWidget {
     required this.frameIds,
     required this.isOwner,
     required this.allowGuestInvites,
+    this.isMaster = false,
     required this.inviteLinkEnabled,
     this.eventCode,
   });
@@ -2603,6 +2676,7 @@ class _DetailsTabState extends State<_DetailsTab> {
         widget.title != oldWidget.title ||
         widget.eventCode != oldWidget.eventCode ||
         widget.isOwner != oldWidget.isOwner ||
+        widget.isMaster != oldWidget.isMaster ||
         widget.allowGuestInvites != oldWidget.allowGuestInvites) {
       _refreshInviteLink();
       _refreshQr();
@@ -2635,7 +2709,7 @@ class _DetailsTabState extends State<_DetailsTab> {
   }
 
   void _refreshInviteLink() {
-    if (!(widget.isOwner || widget.allowGuestInvites)) {
+    if (widget.isMaster || !(widget.isOwner || widget.allowGuestInvites)) {
       _inviteLinkFuture = null;
       return;
     }
@@ -2644,7 +2718,7 @@ class _DetailsTabState extends State<_DetailsTab> {
   }
 
   void _refreshQr() {
-    if (!(widget.isOwner || widget.allowGuestInvites)) {
+    if (widget.isMaster || !(widget.isOwner || widget.allowGuestInvites)) {
       _qrFuture = null;
       return;
     }
@@ -2786,7 +2860,8 @@ class _DetailsTabState extends State<_DetailsTab> {
 
     final start = widget.startAt.toLocal();
     final end = widget.endAt.toLocal();
-    final canInvite = (widget.isOwner || widget.allowGuestInvites);
+    final canInvite =
+        !widget.isMaster && (widget.isOwner || widget.allowGuestInvites);
     final location = widget.location.trim().isEmpty ? '-' : widget.location;
     final description =
         widget.eventType.trim().isEmpty ? '-' : widget.eventType;
@@ -2823,7 +2898,7 @@ class _DetailsTabState extends State<_DetailsTab> {
           builder: (context, snapGuests) {
             final auth = context.read<AuthController>();
             bool accepted = false;
-            final meId = auth.user?.userId?.trim();
+            final meId = auth.user?.userId.trim();
             final meEmail = auth.user?.email?.trim().toLowerCase();
             final rows = snapGuests.data;
             if (!widget.isOwner && rows != null && rows.isNotEmpty) {
@@ -2850,7 +2925,8 @@ class _DetailsTabState extends State<_DetailsTab> {
                 }
               }
             }
-            final canChangeCover = widget.isOwner || accepted;
+            final canChangeCover =
+                !widget.isMaster && (widget.isOwner || accepted);
             if (!canChangeCover) return const SizedBox.shrink();
 
             Future<void> onChangeCover() async {
@@ -2985,7 +3061,7 @@ class _DetailsTabState extends State<_DetailsTab> {
             'event_detail.section_event_details',
             fallback: 'Event Details',
           ),
-          trailing: widget.isOwner
+          trailing: widget.isOwner && !widget.isMaster
               ? IconButton(
                   tooltip: t.translate(
                     'event_detail.action_edit_tooltip',
@@ -3083,17 +3159,18 @@ class _DetailsTabState extends State<_DetailsTab> {
               overflow: null,
             ),
             const SizedBox(height: 12),
-            EventCodeDisplay(
-              label: t.translate(
-                'event_detail.event_code',
-                fallback: 'Código de evento',
+            if (!widget.isMaster)
+              EventCodeDisplay(
+                label: t.translate(
+                  'event_detail.event_code',
+                  fallback: 'Código de evento',
+                ),
+                code: widget.eventCode ?? '',
+                unavailableText: t.translate(
+                  'event_detail.event_code_unavailable',
+                  fallback: 'No disponible',
+                ),
               ),
-              code: widget.eventCode ?? '',
-              unavailableText: t.translate(
-                'event_detail.event_code_unavailable',
-                fallback: 'No disponible',
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 14),

@@ -13,6 +13,7 @@ import com.ones.api.application.invitations.email.InvitationEmailService;
 import com.ones.api.application.events.CreateEventUseCase;
 import com.ones.api.application.events.EventCoversService;
 import com.ones.api.application.events.GetEventUseCase;
+import com.ones.api.application.masterevents.ports.MasterCollaboratorsRepository;
 import com.ones.api.application.events.InviteEventGuestsUseCase;
 import com.ones.api.application.events.ListEventGuestsUseCase;
 import com.ones.api.application.events.ListEventsUseCase;
@@ -103,13 +104,22 @@ public class ApplicationConfig {
     }
 
     @Bean
-    ListEventsUseCase listEventsUseCase(EventsRepository repository, InvitationsRepository invitationsRepository, Clock clock) {
-        return new ListEventsUseCase(repository, invitationsRepository, clock);
+    ListEventsUseCase listEventsUseCase(
+            EventsRepository repository,
+            InvitationsRepository invitationsRepository,
+            Clock clock,
+            MasterCollaboratorsRepository collaboratorsRepository
+    ) {
+        return new ListEventsUseCase(repository, invitationsRepository, clock, collaboratorsRepository);
     }
 
     @Bean
-    GetEventUseCase getEventUseCase(EventsRepository repository, InvitationsRepository invitationsRepository) {
-        return new GetEventUseCase(repository, invitationsRepository);
+    GetEventUseCase getEventUseCase(
+            EventsRepository repository,
+            InvitationsRepository invitationsRepository,
+            MasterCollaboratorsRepository collaboratorsRepository
+    ) {
+        return new GetEventUseCase(repository, invitationsRepository, collaboratorsRepository);
     }
 
     @Bean

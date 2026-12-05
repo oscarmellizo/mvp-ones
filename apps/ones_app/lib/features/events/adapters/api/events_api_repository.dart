@@ -7,17 +7,21 @@ import '../../../../core/http/ones_api_factory.dart';
 import '../../domain/event.dart';
 import '../../domain/event_exceptions.dart';
 import '../../domain/events_repository.dart';
+import '../../domain/master_event_discovery.dart';
+import '../../domain/master_events_repository.dart';
 
-class EventsApiRepository implements EventsRepository {
+class EventsApiRepository implements EventsRepository, MasterEventsRepository {
   final api.DefaultApi Function(String? idToken) _defaultApi;
   final OnesApiFactory _apiFactory;
+  final Dio? _testDio;
 
   String? _idToken;
 
   EventsApiRepository(OnesApiFactory apiFactory)
       : _defaultApi =
             ((idToken) => apiFactory.create(idToken: idToken).getDefaultApi()),
-        _apiFactory = apiFactory;
+        _apiFactory = apiFactory,
+        _testDio = null;
 
   EventsApiRepository.forTesting(
       api.DefaultApi Function(String? idToken) defaultApiFactory)
@@ -29,7 +33,24 @@ class EventsApiRepository implements EventsRepository {
             googleWebClientId: '',
             photosWsUrl: null,
           ),
-        );
+        ),
+        _testDio = null;
+
+  EventsApiRepository.forTestingWithDio(Dio dio)
+      : _defaultApi = _unavailableDefaultApi,
+        _apiFactory = OnesApiFactory(
+          const AppConfig(
+            env: 'test',
+            apiBaseUrl: 'http://localhost:0',
+            googleWebClientId: '',
+            photosWsUrl: null,
+          ),
+        ),
+        _testDio = dio;
+
+  static api.DefaultApi _unavailableDefaultApi(String? _) {
+    throw StateError('Default API is not configured');
+  }
 
   void setIdToken(String? token) {
     _idToken = token;
@@ -37,7 +58,7 @@ class EventsApiRepository implements EventsRepository {
 
   @override
   Future<EventQrInfo> getEventQr(String eventId) async {
-    final dio = _apiFactory.create(idToken: _idToken).dio;
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
     final res = await dio.get(
       '/v1/events/$eventId/qr',
       options: Options(
@@ -99,12 +120,455 @@ class EventsApiRepository implements EventsRepository {
 
   @override
   Future<List<Event>> listEvents() async {
-    final response = await _defaultApi(_idToken).listEvents();
-    final BuiltList<api.Event>? items = response.data;
-    return (items?.toList() ?? const <api.Event>[])
-        .map(_mapEventApi)
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/events',
+      options: Options(
+        extra: {
+          'secure': [
+            {
+              'type': 'http',
+              'scheme': 'bearer',
+              'name': 'bearerAuth',
+            }
+          ],
+        },
+      ),
+    );
+    if (response.data is! List) {
+      throw StateError('Invalid events response');
+    }
+    return (response.data as List)
+        .whereType<Map<String, dynamic>>()
+        .map(_mapEventJson)
         .toList(growable: false);
   }
+
+  @override
+  Future<MasterEventsPage> listMasterEvents({
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/discovery/master-events',
+      queryParameters: {
+        'type': 'RACE',
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master Events Discovery response');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final rawItems = data['items'];
+    if (rawItems is! List) {
+      throw StateError('Invalid Master Events Discovery items');
+    }
+    return MasterEventsPage(
+      items: rawItems
+          .whereType<Map>()
+          .map((item) => MasterEventDiscoveryItem.fromJson(
+                Map<String, dynamic>.from(item),
+              ))
+          .toList(growable: false),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<String> createMasterClone(
+    String masterEventId, {
+    required String idempotencyKey,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.post(
+      '/v1/discovery/master-events/${Uri.encodeComponent(masterEventId)}/clones',
+      data: const <String, dynamic>{},
+      options: Options(
+        headers: {'Idempotency-Key': idempotencyKey},
+        extra: {
+          'secure': [
+            {
+              'type': 'http',
+              'scheme': 'bearer',
+              'name': 'bearerAuth',
+            }
+          ],
+        },
+      ),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master Event clone response');
+    }
+    final eventId = (response.data as Map)['eventId'];
+    if (eventId is! String || eventId.isEmpty) {
+      throw StateError('Master Event clone response has no eventId');
+    }
+    return eventId;
+  }
+
+  @override
+  Future<MasterEventConfiguration> updateMasterEvent({
+    required String eventId,
+    required bool published,
+    required String packageName,
+    required String packagePrice,
+    required String packageCurrency,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.put(
+      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}',
+      data: {
+        'published': published,
+        'packageName': packageName,
+        'packagePrice': packagePrice,
+        'packageCurrency': packageCurrency,
+      },
+      options: Options(
+        extra: {
+          'secure': [
+            {
+              'type': 'http',
+              'scheme': 'bearer',
+              'name': 'bearerAuth',
+            }
+          ],
+        },
+      ),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master Event configuration response');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final closeAt = DateTime.tryParse(data['salesCloseAt'] as String? ?? '');
+    if (closeAt == null) {
+      throw StateError('Master Event response has no salesCloseAt');
+    }
+    return MasterEventConfiguration(
+      eventId: data['eventId'] as String? ?? eventId,
+      published: data['published'] as bool? ?? false,
+      revision: data['revision'] as int? ?? 0,
+      salesCloseAt: closeAt,
+      packageName: data['packageName'] as String? ?? packageName,
+      packagePrice: data['packagePrice'] as String? ?? packagePrice,
+      packageCurrency: data['packageCurrency'] as String? ?? packageCurrency,
+    );
+  }
+
+  @override
+  Future<MasterPackageRequest> createMasterPackageRequest({
+    required String cloneEventId,
+    required List<String> bibNumbers,
+    required String idempotencyKey,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.post(
+      '/v1/events/${Uri.encodeComponent(cloneEventId)}/master-package-requests',
+      data: {'bibNumbers': bibNumbers},
+      options: _secureOptions(headers: {'Idempotency-Key': idempotencyKey}),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master package request response');
+    }
+    return MasterPackageRequest.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<MasterPackageRequestsPage> listMasterPackageRequests(
+    String cloneEventId, {
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/events/${Uri.encodeComponent(cloneEventId)}/master-package-requests',
+      queryParameters: {
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master package requests page');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MasterPackageRequestsPage(
+      items: (data['items'] as List<dynamic>)
+          .whereType<Map>()
+          .map((item) => MasterPackageRequest.fromJson(
+                Map<String, dynamic>.from(item),
+              ))
+          .toList(growable: false),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<MasterPackageRequest> updateMasterPackageRequestBibs({
+    required String cloneEventId,
+    required String requestId,
+    required int revision,
+    required List<String> bibNumbers,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.put(
+      '/v1/events/${Uri.encodeComponent(cloneEventId)}/master-package-requests/${Uri.encodeComponent(requestId)}/bibs',
+      data: {'revision': revision, 'bibNumbers': bibNumbers},
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid updated Master package request response');
+    }
+    return MasterPackageRequest.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<MasterPackageRequestsPage> listAdminMasterPackageRequests(
+    String masterEventId, {
+    String status = 'PENDING',
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/package-requests',
+      queryParameters: {
+        'status': status,
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid admin Master package request page');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MasterPackageRequestsPage(
+      items: (data['items'] as List<dynamic>)
+          .whereType<Map>()
+          .map((item) => MasterPackageRequest.fromJson(
+                Map<String, dynamic>.from(item),
+              ))
+          .toList(growable: false),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<MasterPackageRequest> transitionMasterPackageRequest({
+    required String masterEventId,
+    required String requestId,
+    required int revision,
+    required bool approve,
+    String? rejectionReason,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final action = approve ? 'approve' : 'reject';
+    final response = await dio.post(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/package-requests/${Uri.encodeComponent(requestId)}/$action',
+      data: {
+        'revision': revision,
+        if (!approve) 'reason': rejectionReason,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master package request transition response');
+    }
+    return MasterPackageRequest.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<MasterAuditPage> listMasterAudit(
+    String masterEventId, {
+    String? bibNumber,
+    String? actorEmail,
+    String? cloneEventId,
+    String? requestId,
+    String? photoId,
+    int limit = 20,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/audit',
+      queryParameters: {
+        'limit': limit,
+        if (bibNumber != null) 'bibNumber': bibNumber,
+        if (actorEmail != null) 'actorEmail': actorEmail,
+        if (cloneEventId != null) 'cloneEventId': cloneEventId,
+        if (requestId != null) 'requestId': requestId,
+        if (photoId != null) 'photoId': photoId,
+        if (cursor != null) 'cursor': cursor,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master audit page');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MasterAuditPage(
+      items: (data['items'] as List<dynamic>)
+          .whereType<Map>()
+          .map((item) => MasterAuditEntry.fromJson(
+                Map<String, dynamic>.from(item),
+              ))
+          .toList(growable: false),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<MasterBibDetectionsPage> listMasterBibDetections(
+    String masterEventId, {
+    String status = 'REVIEW_REQUIRED',
+    int limit = 50,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/detections',
+      queryParameters: {
+        'status': status,
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master detection page');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MasterBibDetectionsPage(
+      items: (data['items'] as List<dynamic>)
+          .whereType<Map>()
+          .map((item) => MasterBibDetection.fromJson(
+                Map<String, dynamic>.from(item),
+              ))
+          .toList(growable: false),
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<MasterBibDetection> reviewMasterBibDetection({
+    required String masterEventId,
+    required String detectionId,
+    required int revision,
+    required String bibNumber,
+    required String status,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.put(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/detections/${Uri.encodeComponent(detectionId)}/review',
+      data: {'revision': revision, 'bibNumber': bibNumber, 'status': status},
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master detection review response');
+    }
+    return MasterBibDetection.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<MasterPhotoBackfillPage> enqueueMasterPhotoBackfill(
+    String masterEventId, {
+    int limit = 100,
+    String? cursor,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.post(
+      '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/photo-analysis/backfill',
+      queryParameters: {
+        'limit': limit,
+        if (cursor != null) 'cursor': cursor,
+      },
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master photo backfill response');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    return MasterPhotoBackfillPage(
+      enqueued: data['enqueued'] as int? ?? 0,
+      nextCursor: data['nextCursor'] as String?,
+    );
+  }
+
+  @override
+  Future<List<MasterCollaborator>> listMasterCollaborators(
+    String eventId, {
+    int limit = 100,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.get(
+      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}/collaborators',
+      queryParameters: {'limit': limit},
+      options: _secureOptions(),
+    );
+    if (response.data is! List) {
+      throw StateError('Invalid Master Event collaborators response');
+    }
+    return (response.data as List)
+        .whereType<Map>()
+        .map((item) => MasterCollaborator.fromJson(
+              Map<String, dynamic>.from(item),
+            ))
+        .toList(growable: false);
+  }
+
+  @override
+  Future<MasterCollaborator> assignMasterPhotographer({
+    required String eventId,
+    required String userId,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    final response = await dio.put(
+      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}/collaborators/${Uri.encodeComponent(userId)}',
+      options: _secureOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid Master collaborator response');
+    }
+    return MasterCollaborator.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  @override
+  Future<void> revokeMasterPhotographer({
+    required String eventId,
+    required String userId,
+  }) async {
+    final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
+    await dio.delete(
+      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}/collaborators/${Uri.encodeComponent(userId)}',
+      options: _secureOptions(),
+    );
+  }
+
+  Options _secureOptions({Map<String, dynamic>? headers}) => Options(
+        headers: headers,
+        extra: {
+          'secure': [
+            {
+              'type': 'http',
+              'scheme': 'bearer',
+              'name': 'bearerAuth',
+            }
+          ],
+        },
+      );
 
   @override
   Future<Event> getEvent(String id) async {
@@ -413,6 +877,7 @@ class EventsApiRepository implements EventsRepository {
     List<String> frameIds, {
     bool includeTournament = false,
     bool includeSecretSanta = false,
+    String? masterType,
   }) async {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     final payload = <String, dynamic>{
@@ -427,6 +892,7 @@ class EventsApiRepository implements EventsRepository {
       'frameIds': frameIds,
       'includeTournament': includeTournament,
       'includeSecretSanta': includeSecretSanta,
+      if (masterType != null) 'masterType': masterType,
     };
 
     final response = await dio.post(
@@ -547,24 +1013,17 @@ class EventsApiRepository implements EventsRepository {
               .toList(growable: false) ??
           const <String>[],
       eventCode: data['eventCode'] as String?,
-    );
-  }
-
-  static Event _mapEventApi(api.Event e) {
-    return Event(
-      id: e.id,
-      ownerId: e.ownerId,
-      createdAt: e.createdAt,
-      title: e.title,
-      objective: e.objective,
-      location: e.location,
-      startAt: e.startAt,
-      endAt: e.endAt,
-      coverKey: e.coverKey,
-      allowGuestInvites: e.allowGuestInvites ?? true,
-      inviteLinkEnabled: true,
-      frameIds: const <String>[],
-      eventCode: null,
+      mode: data['mode'] as String? ?? 'NORMAL',
+      masterType: data['masterType'] as String?,
+      masterEventId: data['masterEventId'] as String?,
+      masterRevision: data['masterRevision'] as int?,
+      masterPublished: (data['masterPublished'] as bool?) ?? false,
+      salesCloseAt: data['salesCloseAt'] is String
+          ? DateTime.tryParse(data['salesCloseAt'] as String)
+          : null,
+      packageName: data['packageName'] as String?,
+      packagePrice: data['packagePrice'] as String?,
+      packageCurrency: data['packageCurrency'] as String?,
     );
   }
 }
