@@ -1776,7 +1776,7 @@ paths:
   /v1/events/{eventId}/tournament/matches/{matchId}/result:
     put:
       operationId: finishTournamentMatch
-      summary: Record an actual match result
+      summary: Record an actual match result while prediction periods are closed
       security:
         - bearerAuth: []
       parameters:
@@ -1802,6 +1802,36 @@ paths:
       responses:
         '200':
           description: Match result recorded and score recalculation queued
+        '409':
+          description: Prediction periods are open; close them before recording a result
+  /v1/events/{eventId}/tournament/matches/{matchId}/reset:
+    post:
+      operationId: resetTournamentMatch
+      summary: Reset a match to not started
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: matchId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                confirmKnockoutReset:
+                  type: boolean
+                  default: false
+                  description: Confirm clearing assigned knockout fixtures when resetting a group match.
+      responses:
+        '200':
+          description: Match reset to pending and score recalculation queued
+        '409':
+          description: Reset requires confirmation because knockout fixtures would be cleared
   /v1/events/{id}/invitees:
     post:
       operationId: inviteEventGuests

@@ -165,6 +165,18 @@ public class TournamentController {
                 request.confirmKnockoutReset());
     }
 
+    @PostMapping("/matches/{matchId}/reset")
+    public TournamentState resetMatch(
+            Authentication authentication,
+            @PathVariable("eventId") String eventId,
+            @PathVariable("matchId") String matchId,
+            @Valid @RequestBody ResetMatchRequest request
+    ) {
+        requireEvent(authentication, eventId);
+        return tournamentService.resetMatch(
+                eventId, authentication.getName(), matchId, request.confirmKnockoutReset());
+    }
+
     @PutMapping("/standings/tie-break")
     public TournamentState setTieBreakOrder(
             Authentication authentication,
@@ -227,6 +239,9 @@ public class TournamentController {
             String penaltyWinnerTeamId,
             boolean confirmKnockoutReset
     ) {
+    }
+
+    public record ResetMatchRequest(boolean confirmKnockoutReset) {
     }
 
     public record TieBreakRequest(

@@ -362,6 +362,10 @@ public class TournamentService {
     ) {
         TournamentState current = requireManager(getState(eventId), requesterId);
         Match target = findMatch(current, matchId);
+        if (hasOpenPredictionPeriod(current)) {
+            throw new TournamentConflictException(
+                    "Close prediction periods before entering or correcting actual match results");
+        }
         if (target.status() == MatchStatus.FINISHED
                 && Objects.equals(target.homeGoals(), homeGoals)
                 && Objects.equals(target.awayGoals(), awayGoals)
@@ -450,6 +454,73 @@ public class TournamentService {
                 Map.of("matchId", matchId, "status", target.status().name()),
                 Map.of("matchId", matchId, "homeGoals", homeGoals, "awayGoals", awayGoals,
                         "penaltyWinnerTeamId", penaltyWinnerTeamId == null ? "" : penaltyWinnerTeamId));
+        scoringQueue.enqueue(eventId);
+        return next;
+    }
+
+    public TournamentState resetMatch(
+            String eventId,
+            String requesterId,
+            String matchId,
+            boolean confirmKnockoutReset
+    ) {
+        TournamentState current = requireManager(getState(eventId), requesterId);
+        Match target = findMatch(current, matchId);
+        boolean resetKnockoutFixtures = target.phase() == MatchPhase.ROUND_ROBIN
+                && current.matches().stream()
+                .anyMatch(match -> match.phase() != MatchPhase.ROUND_ROBIN
+                        && (match.status() != MatchStatus.PENDING
+                        || match.homeTeamId() != null
+                        || match.awayTeamId() != null
+                        || match.homeGoals() != null
+                        || match.awayGoals() != null
+                        || match.penaltyWinnerTeamId() != null));
+        boolean alreadyPending = target.status() == MatchStatus.PENDING
+                && target.homeGoals() == null
+                && target.awayGoals() == null
+                && target.penaltyWinnerTeamId() == null;
+        if (alreadyPending && !resetKnockoutFixtures) {
+            scoringQueue.enqueue(eventId);
+            return current;
+        }
+        if (resetKnockoutFixtures && !confirmKnockoutReset) {
+            throw new TournamentConflictException(
+                    "Confirm resetting the final and third-place fixtures before resetting this group match");
+        }
+
+        List<Match> matches = current.matches().stream()
+                .map(match -> resetKnockoutFixtures && match.phase() != MatchPhase.ROUND_ROBIN
+                        ? new Match(
+                                match.id(), match.phase(), null, null, match.scheduledAt(),
+                                MatchStatus.PENDING, null, null, null)
+                        : match.id().equals(matchId)
+                        ? new Match(
+                                match.id(), match.phase(), match.homeTeamId(), match.awayTeamId(),
+                                match.scheduledAt(), MatchStatus.PENDING, null, null, null)
+                        : match)
+                .toList();
+        TournamentState next = copy(
+                current, current.teams(), matches, current.delegateUserIds(), current.delegateEmails(),
+                current.manualTieOrder(), current.groupPredictionPeriod(), current.knockoutPredictionPeriod(),
+                current.configured());
+        saveVersion(current, next);
+        repository.appendAudit(
+                eventId,
+                next.version(),
+                "MATCH_RESET",
+                requesterId,
+                "Match reset to not started by event manager",
+                Map.of(
+                        "matchId", matchId,
+                        "status", target.status().name(),
+                        "homeGoals", target.homeGoals() == null ? "" : target.homeGoals(),
+                        "awayGoals", target.awayGoals() == null ? "" : target.awayGoals(),
+                        "penaltyWinnerTeamId",
+                        target.penaltyWinnerTeamId() == null ? "" : target.penaltyWinnerTeamId()),
+                Map.of(
+                        "matchId", matchId,
+                        "status", MatchStatus.PENDING.name(),
+                        "knockoutFixturesReset", resetKnockoutFixtures));
         scoringQueue.enqueue(eventId);
         return next;
     }
@@ -566,6 +637,11 @@ public class TournamentService {
                 .filter(match -> match.id().equals(matchId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("Unknown match"));
+    }
+
+    private static boolean hasOpenPredictionPeriod(TournamentState state) {
+        return state.groupPredictionPeriod().status() == PredictionStatus.OPEN
+                || state.knockoutPredictionPeriod().status() == PredictionStatus.OPEN;
     }
 
     private static void validatePredictionScores(
