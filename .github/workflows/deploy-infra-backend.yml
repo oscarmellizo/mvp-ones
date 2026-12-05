@@ -304,6 +304,8 @@ jobs:
               PhotoDateResolverMonthlyBudgetUsd="${{ vars.PHOTO_DATE_RESOLVER_MONTHLY_BUDGET_USD || (inputs.environment == 'prod' && '100' || '20') }}" \
               TournamentScoringMaxConcurrency="2" \
               MasterRekognitionEnabled="true" \
+              MasterAutoFulfillmentEnabled="${{ inputs.environment == 'dev' && 'true' || 'false' }}" \
+              MasterRekognitionMinConfidence="${{ inputs.environment == 'dev' && '50' || '95' }}" \
               CdnPhotosEnabled="${CDN_PHOTOS_ENABLED:-false}" \
               CdnPhotosSigningPublicKeyPem="" \
               CdnPhotosSigningPublicKeySsmParamName="${cdnPublicKeySsmParamName}" \
@@ -572,6 +574,8 @@ jobs:
               PhotoDateResolverMonthlyBudgetUsd="${{ vars.PHOTO_DATE_RESOLVER_MONTHLY_BUDGET_USD || (inputs.environment == 'prod' && '100' || '20') }}" \
               TournamentScoringMaxConcurrency="2" \
               MasterRekognitionEnabled="true" \
+              MasterAutoFulfillmentEnabled="${{ inputs.environment == 'dev' && 'true' || 'false' }}" \
+              MasterRekognitionMinConfidence="${{ inputs.environment == 'dev' && '50' || '95' }}" \
               CdnPhotosEnabled="${CDN_PHOTOS_ENABLED:-false}" \
               CdnPhotosSigningPublicKeyPem="" \
               CdnPhotosSigningPublicKeySsmParamName="${cdnPublicKeySsmParamName}" \

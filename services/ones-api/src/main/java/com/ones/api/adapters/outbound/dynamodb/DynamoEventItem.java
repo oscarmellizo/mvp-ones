@@ -35,6 +35,8 @@ public class DynamoEventItem {
     private String packageName;
     private String packagePrice;
     private String packageCurrency;
+    private Integer bibNumberMin;
+    private Integer bibNumberMax;
     private String gsi1pk;
     private String gsi1sk;
 
@@ -227,6 +229,24 @@ public class DynamoEventItem {
 
     public void setPackageCurrency(String packageCurrency) {
         this.packageCurrency = packageCurrency;
+    }
+
+    @DynamoDbAttribute("bibNumberMin")
+    public Integer getBibNumberMin() {
+        return bibNumberMin;
+    }
+
+    public void setBibNumberMin(Integer bibNumberMin) {
+        this.bibNumberMin = bibNumberMin;
+    }
+
+    @DynamoDbAttribute("bibNumberMax")
+    public Integer getBibNumberMax() {
+        return bibNumberMax;
+    }
+
+    public void setBibNumberMax(Integer bibNumberMax) {
+        this.bibNumberMax = bibNumberMax;
     }
 
     @DynamoDbSecondaryPartitionKey(indexNames = "gsi1")

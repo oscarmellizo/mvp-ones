@@ -59,7 +59,7 @@ class DynamoDbEventsRepositoryTest {
                 Instant.parse("2026-05-01T00:00:00Z"), Instant.parse("2026-05-02T00:00:00Z"),
                 null, false, false, List.of(), "234567",
                 Event.MasterEventType.RACE, null, 2L, true,
-                Instant.parse("2026-06-01T00:00:00Z"), "Race Pack", "25000.125", "COP");
+                null, "Race Pack", "25000.125", "COP", 101, 8500);
 
         DynamoEventItem item = DynamoDbEventsRepository.toItem(master);
         Event restored = DynamoDbEventsRepository.toDomain(item);
@@ -71,5 +71,7 @@ class DynamoDbEventsRepositoryTest {
         assertEquals("25000.125", restored.getPackagePrice());
         assertEquals("COP", restored.getPackageCurrency());
         assertEquals(master.getSalesCloseAt(), restored.getSalesCloseAt());
+        assertEquals(101, restored.getBibNumberMin());
+        assertEquals(8500, restored.getBibNumberMax());
     }
 }

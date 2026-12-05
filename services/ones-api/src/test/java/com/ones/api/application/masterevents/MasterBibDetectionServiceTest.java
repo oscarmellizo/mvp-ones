@@ -24,12 +24,12 @@ class MasterBibDetectionServiceTest {
     private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
 
     @Test
-    void manualReviewNormalizesBibAndAuditsThePhoto() {
+    void manualReviewNormalizesNumericBibAndAuditsThePhoto() {
         EventsRepository events = mock(EventsRepository.class);
         MasterDetectionRepository detections = mock(MasterDetectionRepository.class);
         when(events.findById("master-1")).thenReturn(Optional.of(master()));
         var current = new MasterBibDetection(
-                "detection-1", "master-1", "photo-1", "12B", "I2B",
+                "detection-1", "master-1", "photo-1", "12", "0012",
                 82.5, MasterBibDetection.REVIEW_REQUIRED, NOW, 1);
         when(detections.find("detection-1")).thenReturn(Optional.of(current));
         when(detections.review(any(), any(), any())).thenReturn(true);
@@ -37,9 +37,9 @@ class MasterBibDetectionServiceTest {
         var result = new MasterBibDetectionService(
                 events, detections, Clock.fixed(NOW, ZoneOffset.UTC)).review(
                         "admin-1", "admin@example.com", "master-1", "detection-1",
-                        1, "12-B", MasterBibDetection.MATCHABLE);
+                        1, "0012", MasterBibDetection.MATCHABLE);
 
-        assertEquals("12B", result.bibNumber());
+        assertEquals("12", result.bibNumber());
         assertEquals(2, result.revision());
         var captor = org.mockito.ArgumentCaptor.forClass(
                 com.ones.api.domain.masterevents.MasterAuditEntry.class);
@@ -83,6 +83,6 @@ class MasterBibDetectionServiceTest {
                 "master-1", "admin-1", NOW, "Race", "Race", "Bogota", NOW,
                 NOW.plusSeconds(7200), null, false, false, List.of(), "123456",
                 Event.MasterEventType.RACE, null, 1L, true,
-                NOW.plusSeconds(86400), "Package", "100", "COP");
+                null, "Package", "100", "COP", 1, 999);
     }
 }

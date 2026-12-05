@@ -34,8 +34,8 @@ public record MasterPackageRequest(
         Objects.requireNonNull(createdAt);
         Objects.requireNonNull(updatedAt);
         Objects.requireNonNull(idempotencyFingerprint);
-        if (bibNumbers.isEmpty() || bibNumbers.size() > 10) {
-            throw new IllegalArgumentException("A request must contain between 1 and 10 bib numbers");
+        if (bibNumbers.size() != 1) {
+            throw new IllegalArgumentException("A purchase request must contain exactly one bib number");
         }
         if (revision < 1) throw new IllegalArgumentException("Revision must be positive");
     }

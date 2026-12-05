@@ -216,6 +216,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     required String packageName,
     required String packagePrice,
     required String packageCurrency,
+    required int bibNumberMin,
+    required int bibNumberMax,
   }) async {
     final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
     final response = await dio.put(
@@ -225,6 +227,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
         'packageName': packageName,
         'packagePrice': packagePrice,
         'packageCurrency': packageCurrency,
+        'bibNumberMin': bibNumberMin,
+        'bibNumberMax': bibNumberMax,
       },
       options: Options(
         extra: {
@@ -243,9 +247,6 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     }
     final data = Map<String, dynamic>.from(response.data as Map);
     final closeAt = DateTime.tryParse(data['salesCloseAt'] as String? ?? '');
-    if (closeAt == null) {
-      throw StateError('Master Event response has no salesCloseAt');
-    }
     return MasterEventConfiguration(
       eventId: data['eventId'] as String? ?? eventId,
       published: data['published'] as bool? ?? false,
@@ -254,6 +255,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       packageName: data['packageName'] as String? ?? packageName,
       packagePrice: data['packagePrice'] as String? ?? packagePrice,
       packageCurrency: data['packageCurrency'] as String? ?? packageCurrency,
+      bibNumberMin: data['bibNumberMin'] as int,
+      bibNumberMax: data['bibNumberMax'] as int,
     );
   }
 
@@ -1024,6 +1027,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       packageName: data['packageName'] as String?,
       packagePrice: data['packagePrice'] as String?,
       packageCurrency: data['packageCurrency'] as String?,
+      bibNumberMin: data['bibNumberMin'] as int?,
+      bibNumberMax: data['bibNumberMax'] as int?,
     );
   }
 }

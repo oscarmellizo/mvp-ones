@@ -311,6 +311,8 @@ class EventsController extends ChangeNotifier {
     required String packageName,
     required String packagePrice,
     required String packageCurrency,
+    required int bibNumberMin,
+    required int bibNumberMax,
   }) async {
     final repository = eventsRepository;
     if (repository is! MasterEventsRepository) {
@@ -324,6 +326,8 @@ class EventsController extends ChangeNotifier {
       packageName: packageName,
       packagePrice: packagePrice,
       packageCurrency: packageCurrency,
+      bibNumberMin: bibNumberMin,
+      bibNumberMax: bibNumberMax,
     );
     if (session != _sessionEpoch) return configuration;
     final updated = await getEvent.execute(eventId);

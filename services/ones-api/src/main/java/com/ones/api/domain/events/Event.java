@@ -27,6 +27,8 @@ public class Event {
     private final String packageName;
     private final String packagePrice;
     private final String packageCurrency;
+    private final Integer bibNumberMin;
+    private final Integer bibNumberMax;
 
     public Event(
             String eventId,
@@ -94,6 +96,37 @@ public class Event {
             String packagePrice,
             String packageCurrency
     ) {
+        this(eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
+                coverKey, allowGuestInvites, inviteLinkEnabled, frameIds, eventCode,
+                masterType, masterEventId, masterRevision, masterPublished, salesCloseAt,
+                packageName, packagePrice, packageCurrency, null, null);
+    }
+
+    public Event(
+            String eventId,
+            String ownerId,
+            Instant createdAt,
+            String title,
+            String objective,
+            String location,
+            Instant startAt,
+            Instant endAt,
+            String coverKey,
+            boolean allowGuestInvites,
+            boolean inviteLinkEnabled,
+            List<String> frameIds,
+            String eventCode,
+            MasterEventType masterType,
+            String masterEventId,
+            Long masterRevision,
+            boolean masterPublished,
+            Instant salesCloseAt,
+            String packageName,
+            String packagePrice,
+            String packageCurrency,
+            Integer bibNumberMin,
+            Integer bibNumberMax
+    ) {
         this.eventId = Objects.requireNonNull(eventId);
         this.ownerId = Objects.requireNonNull(ownerId);
         this.createdAt = Objects.requireNonNull(createdAt);
@@ -115,6 +148,8 @@ public class Event {
         this.packageName = packageName;
         this.packagePrice = packagePrice;
         this.packageCurrency = packageCurrency;
+        this.bibNumberMin = bibNumberMin;
+        this.bibNumberMax = bibNumberMax;
         if (masterEventId != null && masterType != null) {
             throw new IllegalArgumentException("A clone cannot be a Master Event");
         }
@@ -204,6 +239,14 @@ public class Event {
         return packageCurrency;
     }
 
+    public Integer getBibNumberMin() {
+        return bibNumberMin;
+    }
+
+    public Integer getBibNumberMax() {
+        return bibNumberMax;
+    }
+
     public Event withMasterConfiguration(
             boolean published,
             Instant closeAt,
@@ -211,11 +254,26 @@ public class Event {
             String nextPackagePrice,
             String nextPackageCurrency
     ) {
+        return withMasterConfiguration(
+                published, closeAt, nextPackageName, nextPackagePrice, nextPackageCurrency,
+                bibNumberMin, bibNumberMax);
+    }
+
+    public Event withMasterConfiguration(
+            boolean published,
+            Instant closeAt,
+            String nextPackageName,
+            String nextPackagePrice,
+            String nextPackageCurrency,
+            Integer nextBibNumberMin,
+            Integer nextBibNumberMax
+    ) {
         if (getMode() != Mode.MASTER) throw new IllegalStateException("Event is not a Master Event");
         return new Event(eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
                 coverKey, allowGuestInvites, inviteLinkEnabled, frameIds, eventCode,
                 masterType, null, masterRevision == null ? 1L : masterRevision + 1L,
-                published, closeAt, nextPackageName, nextPackagePrice, nextPackageCurrency);
+                published, closeAt, nextPackageName, nextPackagePrice, nextPackageCurrency,
+                nextBibNumberMin, nextBibNumberMax);
     }
 
     public Mode getMode() {

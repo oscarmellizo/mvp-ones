@@ -4,6 +4,8 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
@@ -102,7 +104,8 @@ public class AdminMasterEventsController {
         requireAdmin(authentication);
         Event event = configurationService.update(authentication.getName(), email(authentication), eventId,
                 request.published(), request.packageName(),
-                request.packagePrice(), request.packageCurrency());
+                request.packagePrice(), request.packageCurrency(),
+                request.bibNumberMin(), request.bibNumberMax());
         return new MasterEventConfigurationResponse(
                 event.getEventId(),
                 event.isMasterPublished(),
@@ -110,7 +113,9 @@ public class AdminMasterEventsController {
                 event.getSalesCloseAt(),
                 event.getPackageName(),
                 event.getPackagePrice(),
-                event.getPackageCurrency()
+                event.getPackageCurrency(),
+                event.getBibNumberMin(),
+                event.getBibNumberMax()
         );
     }
 
@@ -177,7 +182,9 @@ public class AdminMasterEventsController {
             boolean published,
             @NotBlank @Size(max = 120) String packageName,
             @NotBlank String packagePrice,
-            @NotBlank @Pattern(regexp = "^[A-Za-z]{3}$") String packageCurrency
+            @NotBlank @Pattern(regexp = "^[A-Za-z]{3}$") String packageCurrency,
+            @Min(1) @Max(999999) int bibNumberMin,
+            @Min(1) @Max(999999) int bibNumberMax
     ) {
     }
 
@@ -188,7 +195,9 @@ public class AdminMasterEventsController {
             java.time.Instant salesCloseAt,
             String packageName,
             String packagePrice,
-            String packageCurrency
+            String packageCurrency,
+            Integer bibNumberMin,
+            Integer bibNumberMax
     ) {
     }
 

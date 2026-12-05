@@ -114,7 +114,7 @@ public class MasterCommercialController {
     }
 
     public record CreateRequest(
-            @NotEmpty @Size(max = 10) java.util.List<@NotBlank @Size(max = 30) String> bibNumbers
+            @NotEmpty @Size(min = 1, max = 1) java.util.List<@NotBlank @Size(max = 9) String> bibNumbers
     ) {
     }
 
@@ -123,7 +123,7 @@ public class MasterCommercialController {
 
     public record UpdateBibsRequest(
             @jakarta.validation.constraints.Positive long revision,
-            @NotEmpty @Size(max = 10) java.util.List<@NotBlank @Size(max = 30) String> bibNumbers
+            @NotEmpty @Size(min = 1, max = 1) java.util.List<@NotBlank @Size(max = 9) String> bibNumbers
     ) {
     }
 }

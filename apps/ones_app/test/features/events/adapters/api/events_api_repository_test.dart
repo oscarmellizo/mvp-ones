@@ -23,6 +23,8 @@ void main() {
               'mode': 'MASTER',
               'masterType': 'RACE',
               'masterRevision': 1,
+              'bibNumberMin': 100,
+              'bibNumberMax': 999,
             },
           ],
         ),
@@ -36,6 +38,8 @@ void main() {
     expect(events.first.id, 'e1');
     expect(events.first.isMaster, isTrue);
     expect(events.first.masterType, 'RACE');
+    expect(events.first.bibNumberMin, 100);
+    expect(events.first.bibNumberMax, 999);
   });
 
   test('listMasterEvents maps a public cursor page', () async {
@@ -108,6 +112,8 @@ void main() {
         expect(options.path, '/v1/admin/master-events/master-1');
         expect(options.data['packagePrice'], '25000.125');
         expect(options.data['published'], isTrue);
+        expect(options.data['bibNumberMin'], 1);
+        expect(options.data['bibNumberMax'], 999999);
         handler.resolve(Response(
           requestOptions: options,
           statusCode: 200,
@@ -119,6 +125,8 @@ void main() {
             'packageName': 'Paquete',
             'packagePrice': '25000.125',
             'packageCurrency': 'COP',
+            'bibNumberMin': 1,
+            'bibNumberMax': 999999,
           },
         ));
       },
@@ -131,6 +139,8 @@ void main() {
       packageName: 'Paquete',
       packagePrice: '25000.125',
       packageCurrency: 'COP',
+      bibNumberMin: 1,
+      bibNumberMax: 999999,
     );
 
     expect(result.revision, 2);
@@ -149,7 +159,7 @@ void main() {
         );
         expect(options.data, {
           'revision': 2,
-          'bibNumbers': ['A-007', '00123'],
+          'bibNumbers': ['00123'],
         });
         handler.resolve(Response(
           requestOptions: options,
@@ -159,7 +169,7 @@ void main() {
             'masterEventId': 'master-1',
             'cloneEventId': 'clone-1',
             'requesterId': 'owner-1',
-            'bibNumbers': ['00123', 'A007'],
+            'bibNumbers': ['123'],
             'status': 'PENDING',
             'packageName': 'Paquete',
             'packagePrice': '125.50',
@@ -177,11 +187,11 @@ void main() {
       cloneEventId: 'clone-1',
       requestId: 'request-1',
       revision: 2,
-      bibNumbers: const ['A-007', '00123'],
+      bibNumbers: const ['00123'],
     );
 
     expect(result.revision, 3);
-    expect(result.bibNumbers, ['00123', 'A007']);
+    expect(result.bibNumbers, ['123']);
   });
 
   test('bib review sends a revision and approved normalized bib', () async {

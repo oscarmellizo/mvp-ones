@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -28,9 +27,8 @@ import com.ones.api.domain.masterevents.MasterPackageRequest.Status;
 @Service
 public class MasterPackageRequestService {
 
-    private static final int MAX_BIBS = 10;
     private static final int MAX_REASON_LENGTH = 500;
-    private static final Pattern BIB_PATTERN = Pattern.compile("^[A-Z0-9]{1,20}$");
+    private static final Pattern BIB_PATTERN = Pattern.compile("^\\d{1,9}$");
 
     private final EventsRepository eventsRepository;
     private final MasterCommercialRepository commercialRepository;
@@ -59,27 +57,26 @@ public class MasterPackageRequestService {
             throw new MasterEventValidationException("Idempotency-Key must contain 8 to 128 characters");
         }
         Event clone = requireCloneOwner(cloneEventId, ownerId);
+        Event master = eventsRepository.findById(clone.getMasterEventId())
+                .orElseThrow(() -> new MasterEventNotFoundException(clone.getMasterEventId()));
+        if (master.getMode() != Event.Mode.MASTER || master.getMasterType() != Event.MasterEventType.RACE) {
+            throw new MasterEventConflictException("The source Master Event is unavailable");
+        }
         List<String> bibNumbers = normalizeBibNumbers(rawBibNumbers);
         String fingerprint = fingerprint(cloneEventId, bibNumbers);
         String requestId = UUID.nameUUIDFromBytes(
                 (ownerId + "\n" + cloneEventId + "\n" + key).getBytes(StandardCharsets.UTF_8)).toString();
         MasterPackageRequest existing = commercialRepository.findRequest(requestId).orElse(null);
         if (existing != null) return returnIdempotent(existing, fingerprint, ownerId);
-
-        Event master = eventsRepository.findById(clone.getMasterEventId())
-                .orElseThrow(() -> new MasterEventNotFoundException(clone.getMasterEventId()));
-        if (master.getMode() != Event.Mode.MASTER || master.getMasterType() != Event.MasterEventType.RACE) {
-            throw new MasterEventConflictException("The source Master Event is unavailable");
-        }
         if (!master.isMasterPublished()
-                || master.getSalesCloseAt() == null
-                || !clock.instant().isBefore(master.getSalesCloseAt())) {
+                || (master.getSalesCloseAt() != null && !clock.instant().isBefore(master.getSalesCloseAt()))) {
             throw new MasterEventConflictException("The request window for this Master Event has closed");
         }
         if (master.getPackageName() == null || master.getPackagePrice() == null
                 || master.getPackageCurrency() == null) {
             throw new MasterEventConflictException("The Master Event package is not configured");
         }
+        validateBibRange(bibNumbers, master);
 
         var now = clock.instant();
         MasterPackageRequest request = new MasterPackageRequest(
@@ -132,7 +129,14 @@ public class MasterPackageRequestService {
         if (current.revision() != expectedRevision) {
             throw new MasterEventConflictException("Request changed; reload before editing bib numbers");
         }
+        Event master = eventsRepository.findById(clone.getMasterEventId())
+                .orElseThrow(() -> new MasterEventNotFoundException(clone.getMasterEventId()));
+        if (!master.isMasterPublished()
+                || (master.getSalesCloseAt() != null && !clock.instant().isBefore(master.getSalesCloseAt()))) {
+            throw new MasterEventConflictException("The request window for this Master Event has closed");
+        }
         List<String> bibNumbers = normalizeBibNumbers(rawBibNumbers);
+        validateBibRange(bibNumbers, master);
         if (current.bibNumbers().equals(bibNumbers)) return current;
         var now = clock.instant();
         MasterPackageRequest updated;
@@ -199,12 +203,13 @@ public class MasterPackageRequestService {
         } catch (IllegalStateException | IllegalArgumentException invalidTransition) {
             throw new MasterEventConflictException(invalidTransition.getMessage());
         }
-        String action = nextStatus == Status.APPROVED ? "REQUEST_APPROVED" : "REQUEST_REJECTED";
+        String action = nextStatus == Status.APPROVED ? "BIB_PAYMENT_MARKED_PAID" : "REQUEST_REJECTED";
         List<MasterAuditEntry> auditEntries = auditEntries(
                 updated, actorId, actorEmail, action, current.status().name(), nextStatus.name(), now);
         if (!commercialRepository.transitionRequestWithAudit(
                 updated, current.revision(), current.status(), auditEntries)) {
-            throw new MasterEventConflictException("Request changed concurrently; reload and retry");
+            throw new MasterEventConflictException(
+                    "Could not save the payment: the request changed or this bib already has an owner; reload and verify");
         }
         return updated;
     }
@@ -264,25 +269,28 @@ public class MasterPackageRequestService {
     }
 
     private static List<String> normalizeBibNumbers(List<String> raw) {
-        if (raw == null || raw.isEmpty() || raw.size() > MAX_BIBS) {
-            throw new MasterEventValidationException("Provide between 1 and 10 bib numbers");
+        if (raw == null || raw.size() != 1) {
+            throw new MasterEventValidationException("Each purchase must contain exactly one bib number");
         }
-        TreeSet<String> normalized = new TreeSet<>();
-        for (String value : raw) {
-            String bib = normalizeBibNumber(value);
-            if (!normalized.add(bib)) {
-                throw new MasterEventValidationException("Duplicate bib number after normalization");
-            }
+        return List.of(normalizeBibNumber(raw.get(0)));
+    }
+
+    private static void validateBibRange(List<String> bibNumbers, Event master) {
+        if (master.getBibNumberMin() == null || master.getBibNumberMax() == null) {
+            throw new MasterEventConflictException("Configure a bib-number range before accepting purchases");
         }
-        return List.copyOf(normalized);
+        int numericBib = Integer.parseInt(bibNumbers.get(0));
+        if (numericBib < master.getBibNumberMin() || numericBib > master.getBibNumberMax()) {
+            throw new MasterEventValidationException("Bib number is outside the configured race range");
+        }
     }
 
     private static String normalizeBibNumber(String value) {
-        String bib = value == null ? "" : value.trim().replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        String bib = value == null ? "" : value.trim().replaceAll("\\s", "");
         if (!BIB_PATTERN.matcher(bib).matches()) {
-            throw new MasterEventValidationException("Bib numbers may contain 1 to 20 letters or digits");
+            throw new MasterEventValidationException("Bib numbers must contain digits only");
         }
-        return bib;
+        return new java.math.BigInteger(bib).toString();
     }
 
     private static MasterPackageRequest returnIdempotent(

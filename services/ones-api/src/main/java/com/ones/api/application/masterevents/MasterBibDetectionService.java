@@ -15,7 +15,7 @@ import com.ones.api.domain.masterevents.MasterBibDetection;
 
 @Service
 public class MasterBibDetectionService {
-    private static final Pattern BIB = Pattern.compile("^[A-Z0-9]{1,20}$");
+    private static final Pattern BIB = Pattern.compile("^\\d{1,9}$");
     private final EventsRepository eventsRepository;
     private final MasterDetectionRepository detections;
     private final Clock clock;
@@ -51,7 +51,7 @@ public class MasterBibDetectionService {
             String correctedBib,
             String nextStatus
     ) {
-        requireRaceMaster(masterEventId);
+        Event master = requireRaceMaster(masterEventId);
         MasterBibDetection current = detections.find(detectionId)
                 .orElseThrow(() -> new MasterEventNotFoundException(detectionId));
         if (!masterEventId.equals(current.masterEventId())) {
@@ -68,6 +68,13 @@ public class MasterBibDetectionService {
             throw new MasterEventValidationException("Review status must be MATCHABLE or IGNORED");
         }
         String bib = normalizeBib(correctedBib);
+        if (master.getBibNumberMin() == null || master.getBibNumberMax() == null) {
+            throw new MasterEventConflictException("Configure the bib-number range before reviewing detections");
+        }
+        int numericBib = Integer.parseInt(bib);
+        if (numericBib < master.getBibNumberMin() || numericBib > master.getBibNumberMax()) {
+            throw new MasterEventValidationException("Bib number is outside the configured race range");
+        }
         var now = clock.instant();
         MasterBibDetection updated = new MasterBibDetection(
                 current.detectionId(), current.masterEventId(), current.photoId(),
@@ -96,10 +103,10 @@ public class MasterBibDetectionService {
     }
 
     private static String normalizeBib(String raw) {
-        String value = raw == null ? "" : raw.trim().replaceAll("[\\s-]", "").toUpperCase(Locale.ROOT);
+        String value = raw == null ? "" : raw.trim().replaceAll("\\s", "");
         if (!BIB.matcher(value).matches()) {
-            throw new MasterEventValidationException("Bib numbers may contain 1 to 20 letters or digits");
+            throw new MasterEventValidationException("Bib numbers must contain digits only");
         }
-        return value;
+        return new java.math.BigInteger(value).toString();
     }
 }

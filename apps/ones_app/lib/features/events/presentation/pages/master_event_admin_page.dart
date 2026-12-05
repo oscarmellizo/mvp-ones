@@ -23,6 +23,8 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
   late final TextEditingController _nameController;
   late final TextEditingController _priceController;
   late final TextEditingController _currencyController;
+  late final TextEditingController _bibMinController;
+  late final TextEditingController _bibMaxController;
   late final TextEditingController _collaboratorUserIdController;
   List<MasterCollaborator> _collaborators = const [];
   bool _loadingCollaborators = false;
@@ -38,6 +40,10 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
     _currencyController = TextEditingController(
       text: widget.event.packageCurrency ?? 'COP',
     );
+    _bibMinController =
+        TextEditingController(text: widget.event.bibNumberMin?.toString());
+    _bibMaxController =
+        TextEditingController(text: widget.event.bibNumberMax?.toString());
     _collaboratorUserIdController = TextEditingController();
     _published = widget.event.masterPublished;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -52,6 +58,8 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
     _nameController.dispose();
     _priceController.dispose();
     _currencyController.dispose();
+    _bibMinController.dispose();
+    _bibMaxController.dispose();
     _collaboratorUserIdController.dispose();
     super.dispose();
   }
@@ -122,6 +130,8 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
             packageName: _nameController.text.trim(),
             packagePrice: _priceController.text.trim(),
             packageCurrency: _currencyController.text.trim().toUpperCase(),
+            bibNumberMin: int.parse(_bibMinController.text.trim()),
+            bibNumberMax: int.parse(_bibMaxController.text.trim()),
           );
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -197,11 +207,11 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                 decoration: InputDecoration(
                   labelText: translations.translate(
                     'master_event.package_price',
-                    fallback: 'Precio informativo',
+                    fallback: 'Precio por dorsal',
                   ),
                   helperText: translations.translate(
                     'master_event.no_payment',
-                    fallback: 'Ones no procesa pagos en esta versión.',
+                    fallback: 'El administrador marca manualmente cada pago.',
                   ),
                 ),
                 validator: (value) {
@@ -228,6 +238,37 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                         ? null
                         : 'Ingresa el código de tres letras de una moneda.',
               ),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _bibMinController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Dorsal inicial',
+                      ),
+                      validator: _validateBibBound,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _bibMaxController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Dorsal final',
+                      ),
+                      validator: _validateBibBound,
+                    ),
+                  ),
+                ],
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 6),
+                child: Text(
+                  'La IA solo acepta dorsales numericos dentro del rango.',
+                ),
+              ),
               const SizedBox(height: 12),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -242,7 +283,7 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                 subtitle: Text(translations.translate(
                   'master_event.publish_window',
                   fallback:
-                      'La publicación y las solicitudes cierran 30 días después de la fecha final.',
+                      'Puedes vender antes, durante y después; despublicar detiene nuevas solicitudes.',
                 )),
               ),
               const SizedBox(height: 20),
@@ -335,5 +376,18 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
         ),
       ),
     );
+  }
+
+  String? _validateBibBound(String? value) {
+    final number = int.tryParse(value?.trim() ?? '');
+    if (number == null || number < 1 || number > 999999) {
+      return 'Ingresa un dorsal entre 1 y 999999';
+    }
+    final minimum = int.tryParse(_bibMinController.text.trim());
+    final maximum = int.tryParse(_bibMaxController.text.trim());
+    if (minimum != null && maximum != null && minimum > maximum) {
+      return 'El dorsal inicial debe ser menor o igual al final';
+    }
+    return null;
   }
 }

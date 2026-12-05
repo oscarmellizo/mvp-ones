@@ -27,6 +27,8 @@ public record EventResponse(
         Instant salesCloseAt,
         String packageName,
         String packagePrice,
-        String packageCurrency
+        String packageCurrency,
+        Integer bibNumberMin,
+        Integer bibNumberMax
 ) {
 }

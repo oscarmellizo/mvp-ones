@@ -36,7 +36,7 @@ public class CloneMasterEventService {
         if (master.getMode() != Event.Mode.MASTER || !master.isMasterPublished()) {
             throw new MasterEventNotFoundException(masterEventId);
         }
-        if (master.getSalesCloseAt() == null || !clock.instant().isBefore(master.getSalesCloseAt())) {
+        if (master.getSalesCloseAt() != null && !clock.instant().isBefore(master.getSalesCloseAt())) {
             throw new MasterEventConflictException("The Master Event is no longer available for cloning");
         }
 

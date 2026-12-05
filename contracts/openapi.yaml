@@ -3227,14 +3227,24 @@ components:
         packagePrice:
           type: string
           nullable: true
-          description: Exact decimal string; no payment is collected.
+          description: Exact decimal price per bib; payment is recorded manually by an administrator.
         packageCurrency:
           type: string
           nullable: true
           pattern: '^[A-Z]{3}$'
+        bibNumberMin:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 999999
+        bibNumberMax:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 999999
     UpdateMasterEventRequest:
       type: object
-      required: [published, packageName, packagePrice, packageCurrency]
+      required: [published, packageName, packagePrice, packageCurrency, bibNumberMin, bibNumberMax]
       properties:
         published:
           type: boolean
@@ -3250,9 +3260,17 @@ components:
           type: string
           pattern: '^[A-Za-z]{3}$'
           example: COP
+        bibNumberMin:
+          type: integer
+          minimum: 1
+          maximum: 999999
+        bibNumberMax:
+          type: integer
+          minimum: 1
+          maximum: 999999
     MasterEventConfiguration:
       type: object
-      required: [eventId, published, revision, salesCloseAt, packageName, packagePrice, packageCurrency]
+      required: [eventId, published, revision, packageName, packagePrice, packageCurrency, bibNumberMin, bibNumberMax]
       properties:
         eventId:
           type: string
@@ -3264,12 +3282,18 @@ components:
         salesCloseAt:
           type: string
           format: date-time
+          nullable: true
+          nullable: true
         packageName:
           type: string
         packagePrice:
           type: string
         packageCurrency:
           type: string
+        bibNumberMin:
+          type: integer
+        bibNumberMax:
+          type: integer
     MasterEventsPage:
       type: object
       required: [items]
@@ -3354,13 +3378,14 @@ components:
         bibNumbers:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 1
           uniqueItems: true
           items:
             type: string
             minLength: 1
-            maxLength: 30
-          description: Bibs are normalized to uppercase alphanumeric identifiers before storage.
+            maxLength: 9
+            pattern: '^[0-9]{1,9}$'
+          description: One numeric bib purchase tied to its authenticated clone owner.
     UpdateMasterPackageRequestBibs:
       type: object
       required: [revision, bibNumbers]
@@ -3372,12 +3397,13 @@ components:
         bibNumbers:
           type: array
           minItems: 1
-          maxItems: 10
+          maxItems: 1
           uniqueItems: true
           items:
             type: string
             minLength: 1
-            maxLength: 30
+            maxLength: 9
+            pattern: '^[0-9]{1,9}$'
     ReviewMasterBibDetection:
       type: object
       required: [revision, bibNumber, status]
@@ -3389,7 +3415,8 @@ components:
         bibNumber:
           type: string
           minLength: 1
-          maxLength: 30
+          maxLength: 9
+          pattern: '^[0-9]{1,9}$'
         status:
           type: string
           enum: [MATCHABLE, IGNORED]
@@ -3405,6 +3432,7 @@ components:
           type: string
         bibNumber:
           type: string
+          pattern: '^[0-9]{1,9}$'
         detectedBib:
           type: string
         confidence:
@@ -3479,11 +3507,15 @@ components:
           type: string
         bibNumbers:
           type: array
+          minItems: 1
+          maxItems: 1
           items:
             type: string
+            pattern: '^[0-9]{1,9}$'
         status:
           type: string
           enum: [PENDING, APPROVED, REJECTED]
+          description: APPROVED means an administrator has manually recorded this bib as paid.
         packageName:
           type: string
         packagePrice:

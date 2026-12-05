@@ -433,7 +433,7 @@ public class DynamoDbMasterCommercialRepository implements MasterCommercialRepos
     }
 
     private TransactWriteItem approvalPut(MasterPackageRequest request, String bibNumber) {
-        String approvalId = request.requestId() + "#" + bibNumber;
+        String approvalId = request.masterEventId() + "#" + bibNumber;
         int shard = shard(approvalId);
         String approvedAt = SORT_TIME.format(request.updatedAt());
         String partition = "MASTER#" + request.masterEventId() + "#BIB#" + bibNumber + "#SHARD#" + shard;
@@ -441,6 +441,7 @@ public class DynamoDbMasterCommercialRepository implements MasterCommercialRepos
                 "approvalId", string(approvalId),
                 "masterEventId", string(request.masterEventId()),
                 "cloneEventId", string(request.cloneEventId()),
+                "ownerId", string(request.requesterId()),
                 "requestId", string(request.requestId()),
                 "bibNumber", string(bibNumber),
                 "approvedAt", string(approvedAt),

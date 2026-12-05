@@ -56,7 +56,7 @@ public class DynamoDbMasterDiscoveryRepository implements MasterDiscoveryReposit
                 var page = PageIterable.create(index.query(request.build())).iterator().next();
                 page.items().stream()
                         .map(DynamoDbMasterDiscoveryRepository::toEntry)
-                        .filter(entry -> entry.salesCloseAt() != null && entry.salesCloseAt().isAfter(now))
+                        .filter(entry -> entry.salesCloseAt() == null || entry.salesCloseAt().isAfter(now))
                         .forEach(shardCandidates::add);
                 lastKey = page.lastEvaluatedKey();
             } while (shardCandidates.size() <= pageSize && lastKey != null && !lastKey.isEmpty());

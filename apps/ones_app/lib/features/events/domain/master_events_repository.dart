@@ -24,6 +24,8 @@ abstract interface class MasterEventsRepository {
     required String packageName,
     required String packagePrice,
     required String packageCurrency,
+    required int bibNumberMin,
+    required int bibNumberMax,
   });
 
   Future<String> createMasterClone(
@@ -125,10 +127,12 @@ class MasterEventConfiguration {
   final String eventId;
   final bool published;
   final int revision;
-  final DateTime salesCloseAt;
+  final DateTime? salesCloseAt;
   final String packageName;
   final String packagePrice;
   final String packageCurrency;
+  final int bibNumberMin;
+  final int bibNumberMax;
 
   const MasterEventConfiguration({
     required this.eventId,
@@ -138,6 +142,8 @@ class MasterEventConfiguration {
     required this.packageName,
     required this.packagePrice,
     required this.packageCurrency,
+    required this.bibNumberMin,
+    required this.bibNumberMax,
   });
 }
 

@@ -29,28 +29,43 @@ class MasterEventServicesTest {
         Clock clock = Clock.fixed(Instant.parse("2026-05-03T00:00:00Z"), ZoneOffset.UTC);
 
         Event updated = new MasterEventConfigurationService(repository, clock)
-                .update("master-1", true, "Kit oficial", "25000.125", "COP");
+                .update("master-1", true, "Kit oficial", "25000.125", "COP", 1, 5000);
 
         assertTrue(updated.isMasterPublished());
         assertEquals(2L, updated.getMasterRevision());
-        assertEquals(Instant.parse("2026-06-01T00:00:00Z"), updated.getSalesCloseAt());
+        assertEquals(null, updated.getSalesCloseAt());
         assertEquals("25000.125", updated.getPackagePrice());
         assertEquals("COP", updated.getPackageCurrency());
+        assertEquals(1, updated.getBibNumberMin());
+        assertEquals(5000, updated.getBibNumberMax());
         assertTrue(repository.updateWasConditional);
     }
 
     @Test
-    void doesNotPublishAfterCommercialWindow() {
+    void allowsPublicationAfterTheRaceWithoutAnAutomaticSalesClose() {
         InMemoryEventsRepository repository = new InMemoryEventsRepository();
         Event master = event("master-2", "ones-admin", Event.MasterEventType.RACE, null, 1L,
                 false, null, null, null, null);
         repository.save(master);
         Clock clock = Clock.fixed(Instant.parse("2026-08-01T00:00:00Z"), ZoneOffset.UTC);
 
-        assertThrows(MasterEventConflictException.class, () ->
+        Event published = new MasterEventConfigurationService(repository, clock)
+                .update("master-2", true, "Paquete", "100", "COP", 1, 1000);
+        assertTrue(published.isMasterPublished());
+        assertEquals(null, published.getSalesCloseAt());
+    }
+
+    @Test
+    void rejectsInvalidBibRangeBeforePersistingConfiguration() {
+        InMemoryEventsRepository repository = new InMemoryEventsRepository();
+        repository.save(event("master-range", "ones-admin", Event.MasterEventType.RACE, null, 1L,
+                false, null, null, null, null));
+        Clock clock = Clock.fixed(Instant.parse("2026-05-03T00:00:00Z"), ZoneOffset.UTC);
+
+        assertThrows(MasterEventValidationException.class, () ->
                 new MasterEventConfigurationService(repository, clock)
-                        .update("master-2", true, "Paquete", "100", "COP"));
-        assertFalse(repository.findById("master-2").orElseThrow().isMasterPublished());
+                        .update("master-range", true, "Kit", "100", "COP", 500, 499));
+        assertFalse(repository.findById("master-range").orElseThrow().isMasterPublished());
     }
 
     @Test
@@ -75,15 +90,15 @@ class MasterEventServicesTest {
     }
 
     @Test
-    void rejectsCloneAfterCommercialWindow() {
+    void allowsCloneAfterTheRaceWhileStillPublished() {
         InMemoryEventsRepository repository = new InMemoryEventsRepository();
         repository.save(event("master-4", "ones-admin", Event.MasterEventType.RACE, null, 1L,
-                true, Instant.parse("2026-05-31T00:00:00Z"), "Paquete", "100", "COP"));
+                true, null, "Paquete", "100", "COP"));
         Clock clock = Clock.fixed(Instant.parse("2026-06-01T00:00:00Z"), ZoneOffset.UTC);
 
-        assertThrows(MasterEventConflictException.class, () ->
-                new CloneMasterEventService(repository, clock)
-                        .createClone("participant-1", "master-4", "stable-key-456"));
+        Event clone = new CloneMasterEventService(repository, clock)
+                .createClone("participant-1", "master-4", "stable-key-456");
+        assertEquals(Event.Mode.CLONE, clone.getMode());
     }
 
     private static Event event(

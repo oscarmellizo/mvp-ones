@@ -1097,12 +1097,63 @@ Resources:
               if result.get("LastEvaluatedKey"):
                   enqueue({"type":"query_matches", "sourceType":source_type, "sourceId":source_id,
                            "shard":n, "startKey":result["LastEvaluatedKey"]})
+          def claim_analysis(master_id, photo_id, bib_min, bib_max):
+              marker_key = master_id + "|" + photo_id + "|" + str(bib_min) + "|" + str(bib_max)
+              marker_id = "ANALYSIS#" + hashlib.sha256(marker_key.encode()).hexdigest()
+              now = int(time.time())
+              lease_until = now + 600
+              marker = {"detectionId":marker_id, "analysisStatus":"PROCESSING",
+                        "masterEventId":master_id, "photoId":photo_id, "leaseUntil":lease_until,
+                        "createdAt":datetime.now(timezone.utc).isoformat()}
+              try:
+                  detections.put_item(Item=marker, ConditionExpression="attribute_not_exists(detectionId)")
+                  return marker_id
+              except ClientError as error:
+                  if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+              existing = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
+              if existing.get("analysisStatus") == "COMPLETE":
+                  return None
+              if int(existing.get("leaseUntil", 0)) > now:
+                  raise RuntimeError("photo analysis is already running")
+              try:
+                  detections.update_item(
+                      Key={"detectionId":marker_id},
+                      UpdateExpression="SET analysisStatus=:processing, leaseUntil=:lease",
+                      ConditionExpression="analysisStatus <> :complete AND (attribute_not_exists(leaseUntil) OR leaseUntil <= :now)",
+                      ExpressionAttributeValues={":processing":"PROCESSING", ":lease":lease_until,
+                                                 ":complete":"COMPLETE", ":now":now})
+                  return marker_id
+              except ClientError as error:
+                  if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+                  latest = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
+                  if latest.get("analysisStatus") == "COMPLETE":
+                      return None
+                  raise RuntimeError("photo analysis claim changed concurrently")
+          def complete_analysis(marker_id):
+              detections.update_item(
+                  Key={"detectionId":marker_id},
+                  UpdateExpression="SET analysisStatus=:complete, completedAt=:now REMOVE leaseUntil",
+                  ConditionExpression="analysisStatus = :processing",
+                  ExpressionAttributeValues={":complete":"COMPLETE", ":processing":"PROCESSING",
+                                             ":now":datetime.now(timezone.utc).isoformat()})
           def detect(task):
               if os.environ["MASTER_REKOGNITION_ENABLED"] != "true":
                   return
               master_id, photo_id = task["masterEventId"], task["photoId"]
+              master = events.get_item(Key={"eventId":master_id}, ConsistentRead=True).get("Item")
+              if not master or master.get("masterType") != "RACE":
+                  return
+              bib_min, bib_max = master.get("bibNumberMin"), master.get("bibNumberMax")
+              if bib_min is None or bib_max is None:
+                  log.warning("Master event has no bib range; skipping OCR master=%s", master_id)
+                  return
               photo = photos.get_item(Key={"photoId":photo_id}, ConsistentRead=True).get("Item")
               if not photo or photo.get("eventId") != master_id or photo.get("status") != "ready":
+                  return
+              marker_id = claim_analysis(master_id, photo_id, bib_min, bib_max)
+              if marker_id is None:
                   return
               response = rekognition.detect_text(Image={"S3Object":{"Bucket":os.environ["PHOTO_BUCKET"],
                                                                      "Name":photo["s3KeyOriginal"]}})
@@ -1111,18 +1162,21 @@ Resources:
               for item in response.get("TextDetections", []):
                   if item.get("Type") != "LINE":
                       continue
-                  bib = re.sub(r"[^A-Za-z0-9]", "", item.get("DetectedText", "")).upper()
-                  conf = float(item.get("Confidence", 0))
-                  if not bib or len(bib) > 20 or conf < 50:
+                  detected_text = item.get("DetectedText", "").strip()
+                  if not re.fullmatch(r"\d{1,9}", detected_text):
                       continue
-                  if bib not in best or best[bib] < conf:
-                      best[bib] = conf
-              for bib, conf in best.items():
+                  bib = str(int(detected_text))
+                  if not int(bib_min) <= int(bib) <= int(bib_max):
+                      continue
+                  conf = float(item.get("Confidence", 0))
+                  if bib not in best or best[bib][0] < conf:
+                      best[bib] = (conf, detected_text)
+              for bib, (conf, detected_text) in best.items():
                   detection_id = hashlib.sha256((master_id + "|" + photo_id + "|" + bib).encode()).hexdigest()
                   n = shard(detection_id)
                   status = "MATCHABLE" if conf >= threshold and os.environ["MASTER_AUTO_FULFILLMENT_ENABLED"] == "true" else "REVIEW_REQUIRED"
                   item = {"detectionId":detection_id, "masterEventId":master_id, "photoId":photo_id,
-                          "bibNumber":bib, "detectedBib":bib, "confidence":conf, "status":status,
+                          "bibNumber":bib, "detectedBib":detected_text, "confidence":conf, "status":status,
                           "capturedAt":photo["createdAt"], "s3KeyOriginal":photo["s3KeyOriginal"],
                           "createdAt":datetime.now(timezone.utc).isoformat(), "revision":1,
                           "gsi1pk":"MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n),
@@ -1136,6 +1190,7 @@ Resources:
                   except ClientError as e:
                       if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
                           raise
+              complete_analysis(marker_id)
           def copy_object(source, destination, optional=False):
               if not source:
                   return None

@@ -21,6 +21,8 @@ class Event {
   final String? packageName;
   final String? packagePrice;
   final String? packageCurrency;
+  final int? bibNumberMin;
+  final int? bibNumberMax;
 
   const Event({
     required this.id,
@@ -45,6 +47,8 @@ class Event {
     this.packageName,
     this.packagePrice,
     this.packageCurrency,
+    this.bibNumberMin,
+    this.bibNumberMax,
   });
 
   bool get isMaster => mode == 'MASTER';

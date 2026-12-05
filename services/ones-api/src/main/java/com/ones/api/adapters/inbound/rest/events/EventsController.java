@@ -332,7 +332,9 @@ public class EventsController {
                 e.getSalesCloseAt(),
                 e.getPackageName(),
                 e.getPackagePrice(),
-                e.getPackageCurrency()
+                e.getPackageCurrency(),
+                e.getBibNumberMin(),
+                e.getBibNumberMax()
         );
     }
 }

@@ -323,17 +323,17 @@ class _MasterEventAdminOperationsState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 32),
-        Text('Solicitudes y dorsales',
+        Text('Solicitudes por dorsal',
             style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Row(
           children: [
-            const Expanded(child: Text('Estado de solicitud')),
+            const Expanded(child: Text('Pago del dorsal')),
             DropdownButton<String>(
               value: _requestStatus,
               items: const [
                 DropdownMenuItem(value: 'PENDING', child: Text('Pendientes')),
-                DropdownMenuItem(value: 'APPROVED', child: Text('Aprobadas')),
+                DropdownMenuItem(value: 'APPROVED', child: Text('Pagadas')),
                 DropdownMenuItem(value: 'REJECTED', child: Text('Rechazadas')),
               ],
               onChanged: (value) {
@@ -364,7 +364,7 @@ class _MasterEventAdminOperationsState
                     Text(request.bibNumbers.join(', '),
                         style: const TextStyle(fontWeight: FontWeight.bold)),
                     Text(
-                        '${request.packageName} · ${request.packagePrice} ${request.packageCurrency}'),
+                        '${request.packageName} · ${request.packagePrice} ${request.packageCurrency} por dorsal'),
                     Text(
                         'Clon ${request.cloneEventId} · Owner ${request.requesterId}'),
                     if (request.status == 'PENDING')
@@ -381,7 +381,7 @@ class _MasterEventAdminOperationsState
                             onPressed: () =>
                                 _transition(request, approve: true),
                             icon: const Icon(Icons.check),
-                            label: const Text('Aprobar'),
+                            label: const Text('Marcar como pagado'),
                           ),
                         ],
                       ),

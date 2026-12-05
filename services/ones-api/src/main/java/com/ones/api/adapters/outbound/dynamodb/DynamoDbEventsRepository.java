@@ -185,16 +185,22 @@ public class DynamoDbEventsRepository implements EventsRepository {
     public boolean updateMasterConfiguration(Event event, long expectedRevision) {
         Map<String, AttributeValue> values = new java.util.HashMap<>();
         values.put(":published", AttributeValue.builder().bool(event.isMasterPublished()).build());
-        values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
         values.put(":name", AttributeValue.builder().s(event.getPackageName()).build());
         values.put(":price", AttributeValue.builder().s(event.getPackagePrice()).build());
         values.put(":currency", AttributeValue.builder().s(event.getPackageCurrency()).build());
+        values.put(":bibMin", AttributeValue.builder().n(event.getBibNumberMin().toString()).build());
+        values.put(":bibMax", AttributeValue.builder().n(event.getBibNumberMax().toString()).build());
         values.put(":next", AttributeValue.builder().n(event.getMasterRevision().toString()).build());
         values.put(":expected", AttributeValue.builder().n(Long.toString(expectedRevision)).build());
         values.put(":type", AttributeValue.builder().s(event.getMasterType().name()).build());
-        String update = "SET masterPublished = :published, salesCloseAt = :close, "
+        String closeUpdate = event.getSalesCloseAt() == null ? "" : ", salesCloseAt = :close";
+        if (event.getSalesCloseAt() != null) {
+            values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
+        }
+        String update = "SET masterPublished = :published" + closeUpdate + ", "
                 + "packageName = :name, packagePrice = :price, packageCurrency = :currency, "
-                + "masterRevision = :next";
+                + "bibNumberMin = :bibMin, bibNumberMax = :bibMax, masterRevision = :next"
+                + (event.getSalesCloseAt() == null ? " REMOVE salesCloseAt" : "");
         try {
             dynamoDbClient.updateItem(UpdateItemRequest.builder()
                     .tableName(tableName)
@@ -217,19 +223,26 @@ public class DynamoDbEventsRepository implements EventsRepository {
     ) {
         Map<String, AttributeValue> values = new java.util.HashMap<>();
         values.put(":published", AttributeValue.builder().bool(event.isMasterPublished()).build());
-        values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
         values.put(":name", AttributeValue.builder().s(event.getPackageName()).build());
         values.put(":price", AttributeValue.builder().s(event.getPackagePrice()).build());
         values.put(":currency", AttributeValue.builder().s(event.getPackageCurrency()).build());
+        values.put(":bibMin", AttributeValue.builder().n(event.getBibNumberMin().toString()).build());
+        values.put(":bibMax", AttributeValue.builder().n(event.getBibNumberMax().toString()).build());
         values.put(":next", AttributeValue.builder().n(event.getMasterRevision().toString()).build());
         values.put(":expected", AttributeValue.builder().n(Long.toString(expectedRevision)).build());
         values.put(":type", AttributeValue.builder().s(event.getMasterType().name()).build());
+        String closeUpdate = event.getSalesCloseAt() == null ? "" : ", salesCloseAt = :close";
+        if (event.getSalesCloseAt() != null) {
+            values.put(":close", AttributeValue.builder().s(event.getSalesCloseAt().toString()).build());
+        }
+        String closeRemoval = event.getSalesCloseAt() == null ? " REMOVE salesCloseAt" : "";
         Update update = Update.builder()
                 .tableName(tableName)
                 .key(Map.of("eventId", AttributeValue.builder().s(event.getEventId()).build()))
-                .updateExpression("SET masterPublished = :published, salesCloseAt = :close, "
+                .updateExpression("SET masterPublished = :published" + closeUpdate + ", "
                         + "packageName = :name, packagePrice = :price, packageCurrency = :currency, "
-                        + "masterRevision = :next")
+                        + "bibNumberMin = :bibMin, bibNumberMax = :bibMax, masterRevision = :next"
+                        + closeRemoval)
                 .conditionExpression("masterType = :type AND masterRevision = :expected")
                 .expressionAttributeValues(values)
                 .build();
@@ -280,6 +293,8 @@ public class DynamoDbEventsRepository implements EventsRepository {
         item.setPackageName(e.getPackageName());
         item.setPackagePrice(e.getPackagePrice());
         item.setPackageCurrency(e.getPackageCurrency());
+        item.setBibNumberMin(e.getBibNumberMin());
+        item.setBibNumberMax(e.getBibNumberMax());
         item.setGsi1pk(e.getOwnerId());
         item.setGsi1sk(e.getCreatedAt().toString());
         return item;
@@ -320,7 +335,9 @@ public class DynamoDbEventsRepository implements EventsRepository {
                 item.getSalesCloseAt() == null ? null : Instant.parse(item.getSalesCloseAt()),
                 item.getPackageName(),
                 item.getPackagePrice(),
-                item.getPackageCurrency()
+                item.getPackageCurrency(),
+                item.getBibNumberMin(),
+                item.getBibNumberMax()
         );
     }
 }

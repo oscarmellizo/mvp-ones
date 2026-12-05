@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
@@ -83,8 +84,8 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
 
   Future<void> _submit() async {
     final bibs = _parseBibs(_bibController.text);
-    if (bibs.isEmpty || bibs.length > 10) {
-      _message('Ingresa entre 1 y 10 dorsales, separados por coma o espacio.');
+    if (bibs.length != 1) {
+      _message('Envía una solicitud por cada dorsal.');
       return;
     }
     final fingerprint =
@@ -124,9 +125,11 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
         content: TextField(
           controller: controller,
           autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: const InputDecoration(
             labelText: 'Dorsales',
-            helperText: 'De 1 a 10; sepáralos con coma o espacio.',
+            helperText: 'Una solicitud por dorsal.',
           ),
         ),
         actions: [
@@ -144,8 +147,8 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
     controller.dispose();
     if (value == null || !mounted) return;
     final bibs = _parseBibs(value);
-    if (bibs.isEmpty || bibs.length > 10) {
-      _message('Ingresa entre 1 y 10 dorsales.');
+    if (bibs.length != 1) {
+      _message('Cada solicitud debe contener un solo dorsal.');
       return;
     }
     try {
@@ -198,18 +201,20 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
                         style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text(
-                        'Precio informativo: ${widget.packagePrice} ${widget.packageCurrency}'),
+                        'Precio por dorsal: ${widget.packagePrice} ${widget.packageCurrency}'),
                     const SizedBox(height: 8),
                     const Text(
-                      'Indica tus dorsales. Tu solicitud queda privada y el equipo de Ones confirmará las coincidencias antes de compartir fotos.',
+                      'Envía una solicitud por cada dorsal. El equipo de Ones marcará cada pago; las fotos se compartirán con el propietario asociado.',
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: _bibController,
                       enabled: !_submitting,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
-                        labelText: 'Números de dorsal',
-                        hintText: 'Ej. 1042, 2088',
+                        labelText: 'Número de dorsal',
+                        hintText: 'Ej. 1042',
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -276,6 +281,11 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
       'REJECTED' => Colors.red,
       _ => Colors.orange,
     };
+    final statusLabel = switch (request.status) {
+      'APPROVED' => 'PAGADO',
+      'REJECTED' => 'RECHAZADO',
+      _ => 'PENDIENTE DE PAGO',
+    };
     return Card(
       margin: const EdgeInsets.only(top: 10),
       child: Padding(
@@ -286,11 +296,11 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
             Row(
               children: [
                 Expanded(
-                  child: Text('Dorsales: ${request.bibNumbers.join(', ')}',
+                  child: Text('Dorsal: ${request.bibNumbers.join(', ')}',
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 Chip(
-                  label: Text(request.status),
+                  label: Text(statusLabel),
                   side: BorderSide(color: statusColor),
                 ),
               ],
@@ -308,7 +318,7 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
                 child: TextButton.icon(
                   onPressed: () => _edit(request),
                   icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Editar dorsales'),
+                  label: const Text('Editar dorsal'),
                 ),
               ),
           ],

@@ -2,7 +2,6 @@ package com.ones.api.application.masterevents;
 
 import java.math.BigDecimal;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Currency;
 import java.util.Locale;
@@ -16,7 +15,7 @@ import com.ones.api.domain.masterevents.MasterAuditEntry;
 @Service
 public class MasterEventConfigurationService {
 
-    private static final Duration COMMERCIAL_WINDOW = Duration.ofDays(30);
+    private static final int MAX_BIB_NUMBER = 999_999;
     private final EventsRepository eventsRepository;
     private final Clock clock;
 
@@ -32,7 +31,20 @@ public class MasterEventConfigurationService {
             String packagePrice,
             String packageCurrency
     ) {
-        return update("system", null, eventId, published, packageName, packagePrice, packageCurrency);
+        return update("system", null, eventId, published, packageName, packagePrice, packageCurrency, 1, MAX_BIB_NUMBER);
+    }
+
+    public Event update(
+            String eventId,
+            boolean published,
+            String packageName,
+            String packagePrice,
+            String packageCurrency,
+            int bibNumberMin,
+            int bibNumberMax
+    ) {
+        return update("system", null, eventId, published, packageName, packagePrice, packageCurrency,
+                bibNumberMin, bibNumberMax);
     }
 
     public Event update(
@@ -44,10 +56,26 @@ public class MasterEventConfigurationService {
             String packagePrice,
             String packageCurrency
     ) {
+        return update(actorId, actorEmail, eventId, published, packageName, packagePrice, packageCurrency,
+                1, MAX_BIB_NUMBER);
+    }
+
+    public Event update(
+            String actorId,
+            String actorEmail,
+            String eventId,
+            boolean published,
+            String packageName,
+            String packagePrice,
+            String packageCurrency,
+            int bibNumberMin,
+            int bibNumberMax
+    ) {
         Event existing = eventsRepository.findById(eventId)
                 .orElseThrow(() -> new MasterEventNotFoundException(eventId));
-        if (existing.getMode() != Event.Mode.MASTER) {
-            throw new MasterEventValidationException("Only a Master Event can be published");
+        if (existing.getMode() != Event.Mode.MASTER
+                || existing.getMasterType() != Event.MasterEventType.RACE) {
+            throw new MasterEventValidationException("Only a race Master Event can be configured");
         }
 
         String name = packageName == null ? "" : packageName.trim();
@@ -69,26 +97,29 @@ public class MasterEventConfigurationService {
                 ? ""
                 : packageCurrency.trim().toUpperCase(Locale.ROOT);
         try {
-            if (currencyCode.length() != 3 || !Currency.getInstance(currencyCode).getCurrencyCode().equals(currencyCode)) {
+            if (currencyCode.length() != 3
+                    || !Currency.getInstance(currencyCode).getCurrencyCode().equals(currencyCode)) {
                 throw new IllegalArgumentException();
             }
         } catch (IllegalArgumentException invalidCurrency) {
             throw new MasterEventValidationException("Currency must be an ISO 4217 code");
         }
 
-        Instant closeAt = existing.getEndAt().plus(COMMERCIAL_WINDOW);
-        if (published && !clock.instant().isBefore(closeAt)) {
-            throw new MasterEventConflictException("The commercial window has closed");
+        if (bibNumberMin < 1 || bibNumberMax > MAX_BIB_NUMBER || bibNumberMin > bibNumberMax) {
+            throw new MasterEventValidationException(
+                    "Bib number range must be ordered and between 1 and " + MAX_BIB_NUMBER);
         }
 
         long expectedRevision = existing.getMasterRevision() == null ? 0L : existing.getMasterRevision();
         Instant now = clock.instant();
         Event updated = existing.withMasterConfiguration(
                 published,
-                closeAt,
+                null,
                 name,
                 amount.stripTrailingZeros().toPlainString(),
-                currencyCode
+                currencyCode,
+                bibNumberMin,
+                bibNumberMax
         );
         MasterAuditEntry audit = new MasterAuditEntry(
                 eventId + "#REV#" + updated.getMasterRevision() + "#CONFIG",
