@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.ones.api.application.events.ports.EventsRepository;
+import com.ones.api.application.masterevents.MasterEventConflictException;
 import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.photos.Photo;
@@ -41,6 +42,9 @@ public class DeleteEventUseCase {
 
         if (!requesterUserId.trim().equals(event.getOwnerId())) {
             throw new EventForbiddenException(eventId);
+        }
+        if (event.getMode() == Event.Mode.MASTER) {
+            throw new MasterEventConflictException("Master Events are retained by the commercial lifecycle");
         }
 
         String nextToken = null;

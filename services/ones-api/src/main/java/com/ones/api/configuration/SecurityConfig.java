@@ -157,6 +157,7 @@ public class SecurityConfig {
                                 "/swagger-ui.html"
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/events/*/invite-link/preview").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/v1/discovery/master-events").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/translations/page", "/v1/translations/key").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/account-exports/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/translations","/v1/translations/**").authenticated()

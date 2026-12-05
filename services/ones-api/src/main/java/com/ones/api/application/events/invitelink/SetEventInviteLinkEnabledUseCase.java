@@ -27,6 +27,9 @@ public class SetEventInviteLinkEnabledUseCase {
         if (!requesterUserId.trim().equals(existing.getOwnerId())) {
             throw new EventForbiddenException(eventId);
         }
+        if (existing.getMode() == Event.Mode.MASTER) {
+            throw new EventForbiddenException(eventId);
+        }
 
         Event updated = new Event(
                 existing.getEventId(),
@@ -41,7 +44,15 @@ public class SetEventInviteLinkEnabledUseCase {
                 existing.isAllowGuestInvites(),
                 enabled,
                 existing.getFrameIds(),
-                existing.getEventCode()
+                existing.getEventCode(),
+                existing.getMasterType(),
+                existing.getMasterEventId(),
+                existing.getMasterRevision(),
+                existing.isMasterPublished(),
+                existing.getSalesCloseAt(),
+                existing.getPackageName(),
+                existing.getPackagePrice(),
+                existing.getPackageCurrency()
         );
 
         return repository.save(updated);

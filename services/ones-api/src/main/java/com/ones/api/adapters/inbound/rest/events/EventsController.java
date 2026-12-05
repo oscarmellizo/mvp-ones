@@ -6,7 +6,9 @@ import java.util.List;
 import jakarta.validation.Valid;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,7 @@ import com.ones.api.application.events.InviteEventGuestsUseCase;
 import com.ones.api.application.events.ListEventGuestsUseCase;
 import com.ones.api.application.events.ListEventsUseCase;
 import com.ones.api.application.events.UpdateEventUseCase;
+import com.ones.api.application.admin.AdminAccessService;
 import com.ones.api.application.events.invitelink.JoinEventByCodeUseCase;
 import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.users.ports.UsersRepository;
@@ -48,6 +51,7 @@ public class EventsController {
     private final UpdateEventUseCase updateEventUseCase;
     private final DeleteEventUseCase deleteEventUseCase;
     private final JoinEventByCodeUseCase joinEventByCodeUseCase;
+    private final AdminAccessService adminAccessService;
 
     public EventsController(
             CreateEventUseCase createEventUseCase,
@@ -60,7 +64,8 @@ public class EventsController {
             ListEventGuestsUseCase listEventGuestsUseCase,
             UpdateEventUseCase updateEventUseCase,
             DeleteEventUseCase deleteEventUseCase,
-            JoinEventByCodeUseCase joinEventByCodeUseCase
+            JoinEventByCodeUseCase joinEventByCodeUseCase,
+            AdminAccessService adminAccessService
     ) {
         this.createEventUseCase = createEventUseCase;
         this.listEventsUseCase = listEventsUseCase;
@@ -73,6 +78,7 @@ public class EventsController {
         this.updateEventUseCase = updateEventUseCase;
         this.deleteEventUseCase = deleteEventUseCase;
         this.joinEventByCodeUseCase = joinEventByCodeUseCase;
+        this.adminAccessService = adminAccessService;
     }
 
     @GetMapping
@@ -90,7 +96,21 @@ public class EventsController {
     @PostMapping
     public ResponseEntity<EventResponse> create(Authentication authentication, @Valid @RequestBody CreateEventRequest request) {
         String ownerId = authentication.getName();
+        if (request.masterType() != null && (adminAccessService == null || !adminAccessService.isAdmin(authentication))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only Ones administrators can create Master Events");
+        }
+        if (request.masterType() != null && request.masterType() != Event.MasterEventType.RACE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Master event type is not enabled");
+        }
         boolean allowGuestInvites = request.allowGuestInvites() == null ? true : request.allowGuestInvites();
+        if (request.masterType() != null
+                && (allowGuestInvites
+                || request.includeTournament()
+                || request.includeSecretSanta()
+                || (request.inviteeEmails() != null && !request.inviteeEmails().isEmpty()))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Master Events cannot use event invites or complements; configure collaborators separately");
+        }
         Event created = createEventUseCase.execute(
                 ownerId,
                 request.title(),
@@ -103,7 +123,8 @@ public class EventsController {
                 allowGuestInvites,
                 request.frameIds(),
                 Boolean.TRUE.equals(request.includeTournament()),
-                Boolean.TRUE.equals(request.includeSecretSanta())
+                Boolean.TRUE.equals(request.includeSecretSanta()),
+                request.masterType()
         );
         return ResponseEntity.created(URI.create("/v1/events/" + created.getEventId())).body(toResponse(created));
     }
@@ -201,6 +222,9 @@ public class EventsController {
         String ownerId = authentication.getName();
         String email = resolveEmail(authentication);
         Event event = getEventUseCase.execute(ownerId, email, id);
+        if (event.getMode() == Event.Mode.MASTER) {
+            throw new EventForbiddenException(id);
+        }
 
         boolean isOwner = ownerId != null && ownerId.trim().equals(event.getOwnerId());
         if (!isOwner && !event.isAllowGuestInvites()) {
@@ -299,7 +323,18 @@ public class EventsController {
                 e.isAllowGuestInvites(),
                 e.isInviteLinkEnabled(),
                 e.getFrameIds(),
-                e.getEventCode()
+                e.getEventCode(),
+                e.getMode(),
+                e.getMasterType(),
+                e.getMasterEventId(),
+                e.getMasterRevision(),
+                e.isMasterPublished(),
+                e.getSalesCloseAt(),
+                e.getPackageName(),
+                e.getPackagePrice(),
+                e.getPackageCurrency(),
+                e.getBibNumberMin(),
+                e.getBibNumberMax()
         );
     }
 }

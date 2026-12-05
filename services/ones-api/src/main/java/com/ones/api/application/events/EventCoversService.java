@@ -357,6 +357,9 @@ public class EventCoversService {
         if (event == null) {
             throw new IllegalArgumentException("Missing event");
         }
+        if (event.getMode() == Event.Mode.MASTER) {
+            throw new EventForbiddenException(event.getEventId());
+        }
         if (uploadKey == null || uploadKey.isBlank()) {
             throw new IllegalArgumentException("Missing uploadKey");
         }
@@ -393,7 +396,15 @@ public class EventCoversService {
                 event.isAllowGuestInvites(),
                 event.isInviteLinkEnabled(),
                 event.getFrameIds(),
-                event.getEventCode()
+                event.getEventCode(),
+                event.getMasterType(),
+                event.getMasterEventId(),
+                event.getMasterRevision(),
+                event.isMasterPublished(),
+                event.getSalesCloseAt(),
+                event.getPackageName(),
+                event.getPackagePrice(),
+                event.getPackageCurrency()
         );
 
         eventsRepository.save(updated);
@@ -414,6 +425,9 @@ public class EventCoversService {
 
     public String setCoverFromPhoto(Event event, String photoId) {
         if (event == null) throw new IllegalArgumentException("Missing event");
+        if (event.getMode() == Event.Mode.MASTER) {
+            throw new EventForbiddenException(event.getEventId());
+        }
         if (photoId == null || photoId.isBlank()) throw new IllegalArgumentException("Missing photoId");
 
         Photo p = photosRepository.findById(photoId.trim()).orElse(null);
@@ -455,7 +469,15 @@ public class EventCoversService {
                 event.isAllowGuestInvites(),
                 event.isInviteLinkEnabled(),
                 event.getFrameIds(),
-                event.getEventCode()
+                event.getEventCode(),
+                event.getMasterType(),
+                event.getMasterEventId(),
+                event.getMasterRevision(),
+                event.isMasterPublished(),
+                event.getSalesCloseAt(),
+                event.getPackageName(),
+                event.getPackagePrice(),
+                event.getPackageCurrency()
         );
         eventsRepository.save(updated);
         return destKey;

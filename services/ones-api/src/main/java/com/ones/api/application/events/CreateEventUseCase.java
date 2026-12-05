@@ -66,10 +66,35 @@ public class CreateEventUseCase {
             boolean includeTournament,
             boolean includeSecretSanta
     ) {
+        return execute(
+                ownerId, title, objective, location, startAt, endAt, coverReservationId,
+                inviteeEmails, allowGuestInvites, frameIds, includeTournament, includeSecretSanta, null
+        );
+    }
+
+    public Event execute(
+            String ownerId,
+            String title,
+            String objective,
+            String location,
+            Instant startAt,
+            Instant endAt,
+            String coverReservationId,
+            List<String> inviteeEmails,
+            boolean allowGuestInvites,
+            List<String> frameIds,
+            boolean includeTournament,
+            boolean includeSecretSanta,
+            Event.MasterEventType masterType
+    ) {
+        if (masterType != null && ((inviteeEmails != null && !inviteeEmails.isEmpty())
+                || includeTournament || includeSecretSanta)) {
+            throw new IllegalArgumentException("Master Events cannot use event invites or complements");
+        }
         String eventId = UUID.randomUUID().toString();
         Instant createdAt = Instant.now(clock);
 
-        String eventCode = generateUniqueEventCode();
+        String eventCode = masterType == null ? generateUniqueEventCode() : null;
 
         String coverKey = null;
         if (coverReservationId != null && !coverReservationId.isBlank()) {
@@ -79,7 +104,12 @@ public class CreateEventUseCase {
             coverKey = coversService.consumeReservationAndCopyToEvent(ownerId, coverReservationId.trim(), eventId);
         }
 
-        Event event = new Event(eventId, ownerId, createdAt, title, objective, location, startAt, endAt, coverKey, allowGuestInvites, true, frameIds, eventCode);
+        Event event = new Event(
+                eventId, ownerId, createdAt, title, objective, location, startAt, endAt,
+                coverKey, masterType == null && allowGuestInvites,
+                masterType == null, frameIds, eventCode,
+                masterType, null, masterType == null ? null : 1L
+        );
         Event saved = repository.save(event);
 
         if (includeTournament) {

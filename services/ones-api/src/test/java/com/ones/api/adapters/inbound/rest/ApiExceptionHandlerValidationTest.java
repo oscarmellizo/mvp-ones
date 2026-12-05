@@ -15,6 +15,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.ones.api.adapters.inbound.rest.events.EventsController;
+import com.ones.api.application.admin.AdminAccessService;
 import com.ones.api.application.events.CreateEventUseCase;
 import com.ones.api.application.events.EventsMetadataService;
 import com.ones.api.application.events.GetEventUseCase;
@@ -67,6 +68,9 @@ class ApiExceptionHandlerValidationTest {
 
     @MockBean
     private JoinEventByCodeUseCase joinEventByCodeUseCase;
+
+    @MockBean
+    private AdminAccessService adminAccessService;
 
     @Test
     void createEvent_whenInvalidBody_returnsBadRequestWithDetails() throws Exception {
