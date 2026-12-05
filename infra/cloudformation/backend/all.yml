@@ -119,6 +119,46 @@ Parameters:
       - 'true'
       - 'false'
 
+  MasterRekognitionEnabled:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+
+  MasterAutoFulfillmentEnabled:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+
+  MasterRekognitionMinConfidence:
+    Type: Number
+    Default: 95
+    MinValue: 50
+    MaxValue: 99.9
+
+  MasterPhotoAnalysisMaxConcurrency:
+    Type: Number
+    Default: 25
+    MinValue: 2
+    MaxValue: 1000
+
+  MasterPhotoAnalysisMaxReceiveCount:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 1000
+
+  MasterTransferMaxConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 2
+    MaxValue: 1000
+
+  MasterTransferMaxReceiveCount:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 1000
+
   PhotoDateResolverMaxConcurrency:
     Type: Number
     Default: 10
@@ -239,6 +279,12 @@ Resources:
     Properties:
       TableName: !Sub ${StackPrefix}-${Environment}-events
       BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -281,6 +327,1411 @@ Resources:
               - allowGuestInvites
               - inviteLinkEnabled
               - frameIds
+
+  MasterCollaboratorsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-collaborators
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: collaboratorKey
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+        - AttributeName: gsi2pk
+          AttributeType: S
+        - AttributeName: gsi2sk
+          AttributeType: S
+        - AttributeName: gsi3pk
+          AttributeType: S
+        - AttributeName: gsi3sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: collaboratorKey
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byMasterShard
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byUser
+          KeySchema:
+            - AttributeName: gsi2pk
+              KeyType: HASH
+            - AttributeName: gsi2sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterDiscoveryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-discovery
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: eventId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: eventId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byDiscovery
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterRequestsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-requests
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: requestId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+        - AttributeName: gsi2pk
+          AttributeType: S
+        - AttributeName: gsi2sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: requestId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byMasterStatus
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byOwnerClone
+          KeySchema:
+            - AttributeName: gsi2pk
+              KeyType: HASH
+            - AttributeName: gsi2sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterAuditTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-audit
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: auditId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+        - AttributeName: gsi2pk
+          AttributeType: S
+        - AttributeName: gsi2sk
+          AttributeType: S
+        - AttributeName: gsi3pk
+          AttributeType: S
+        - AttributeName: gsi3sk
+          AttributeType: S
+        - AttributeName: gsi4pk
+          AttributeType: S
+        - AttributeName: gsi4sk
+          AttributeType: S
+        - AttributeName: gsi5pk
+          AttributeType: S
+        - AttributeName: gsi5sk
+          AttributeType: S
+        - AttributeName: gsi6pk
+          AttributeType: S
+        - AttributeName: gsi6sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: auditId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byMaster
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byBib
+          KeySchema:
+            - AttributeName: gsi2pk
+              KeyType: HASH
+            - AttributeName: gsi2sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byActor
+          KeySchema:
+            - AttributeName: gsi3pk
+              KeyType: HASH
+            - AttributeName: gsi3sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byClone
+          KeySchema:
+            - AttributeName: gsi4pk
+              KeyType: HASH
+            - AttributeName: gsi4sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byRequest
+          KeySchema:
+            - AttributeName: gsi5pk
+              KeyType: HASH
+            - AttributeName: gsi5sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byMedia
+          KeySchema:
+            - AttributeName: gsi6pk
+              KeyType: HASH
+            - AttributeName: gsi6sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterApprovalsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-approvals
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: approvalId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: approvalId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byMasterBib
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterDetectionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-detections
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: detectionId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+        - AttributeName: gsi2pk
+          AttributeType: S
+        - AttributeName: gsi2sk
+          AttributeType: S
+        - AttributeName: gsi3pk
+          AttributeType: S
+        - AttributeName: gsi3sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: detectionId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byMasterBib
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byMasterPhoto
+          KeySchema:
+            - AttributeName: gsi2pk
+              KeyType: HASH
+            - AttributeName: gsi2sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byMasterStatus
+          KeySchema:
+            - AttributeName: gsi3pk
+              KeyType: HASH
+            - AttributeName: gsi3sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterTransfersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-master-transfers
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      StreamSpecification:
+        StreamViewType: NEW_IMAGE
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+      AttributeDefinitions:
+        - AttributeName: transferId
+          AttributeType: S
+        - AttributeName: gsi1pk
+          AttributeType: S
+        - AttributeName: gsi1sk
+          AttributeType: S
+        - AttributeName: gsi2pk
+          AttributeType: S
+        - AttributeName: gsi2sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: transferId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byStatus
+          KeySchema:
+            - AttributeName: gsi1pk
+              KeyType: HASH
+            - AttributeName: gsi1sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byMasterPhoto
+          KeySchema:
+            - AttributeName: gsi2pk
+              KeyType: HASH
+            - AttributeName: gsi2sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  MasterPipelineDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-pipeline-dlq
+      VisibilityTimeout: 900
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterPipelineQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-pipeline
+      VisibilityTimeout: 900
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt MasterPipelineDlq.Arn
+        maxReceiveCount: !Ref MasterPhotoAnalysisMaxReceiveCount
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterTransferDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-transfers-dlq
+      VisibilityTimeout: 1800
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterTransferQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-transfers
+      VisibilityTimeout: 1800
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt MasterTransferDlq.Arn
+        maxReceiveCount: !Ref MasterTransferMaxReceiveCount
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterStreamDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-stream-failures
+      VisibilityTimeout: 1800
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterEventDispatcherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-master-event-dispatcher
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: master-event-dispatcher
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: '*'
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator, dynamodb:ListStreams]
+                Resource:
+                  - !GetAtt PhotosTable.StreamArn
+                  - !GetAtt MasterApprovalsTable.StreamArn
+                  - !GetAtt MasterDetectionsTable.StreamArn
+                  - !GetAtt MasterTransfersTable.StreamArn
+              - Effect: Allow
+                Action: [dynamodb:GetItem]
+                Resource: !GetAtt EventsTable.Arn
+              - Effect: Allow
+                Action: [sqs:SendMessage]
+                Resource:
+                  - !GetAtt MasterPipelineQueue.Arn
+                  - !GetAtt MasterTransferQueue.Arn
+              - Effect: Allow
+                Action: [sqs:SendMessage]
+                Resource: !GetAtt MasterStreamDlq.Arn
+
+  MasterEventDispatcher:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-master-event-dispatcher
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 60
+      Role: !GetAtt MasterEventDispatcherRole.Arn
+      Environment:
+        Variables:
+          EVENTS_TABLE: !Ref EventsTable
+          PHOTO_TABLE_NAME: !Ref PhotosTable
+          APPROVALS_TABLE_NAME: !Ref MasterApprovalsTable
+          DETECTIONS_TABLE_NAME: !Ref MasterDetectionsTable
+          TRANSFERS_TABLE_NAME: !Ref MasterTransfersTable
+          PIPELINE_QUEUE_URL: !Ref MasterPipelineQueue
+          TRANSFER_QUEUE_URL: !Ref MasterTransferQueue
+          REKOGNITION_ENABLED: !Ref MasterRekognitionEnabled
+          AUTO_FULFILLMENT_ENABLED: !Ref MasterAutoFulfillmentEnabled
+      Code:
+        ZipFile: |
+          import json, logging, os
+          import boto3
+          from boto3.dynamodb.types import TypeDeserializer
+          from botocore.exceptions import ClientError
+          log = logging.getLogger()
+          log.setLevel(logging.INFO)
+          sqs = boto3.client("sqs")
+          events = boto3.resource("dynamodb").Table(os.environ["EVENTS_TABLE"])
+          deserialize = TypeDeserializer().deserialize
+          def image(raw):
+              return {k: deserialize(v) for k, v in (raw or {}).items()}
+          def handler(event, context):
+              failed = []
+              for record in event.get("Records", []):
+                  seq = record.get("dynamodb", {}).get("SequenceNumber")
+                  try:
+                      table = record.get("eventSourceARN", "").split("/table/")[-1].split("/stream/")[0]
+                      new = image(record.get("dynamodb", {}).get("NewImage"))
+                      old = image(record.get("dynamodb", {}).get("OldImage"))
+                      name = record.get("eventName")
+                      if table == os.environ["PHOTO_TABLE_NAME"]:
+                          if (os.environ["REKOGNITION_ENABLED"] != "true" or name == "REMOVE"
+                                  or new.get("status") != "ready" or old.get("status") == "ready"):
+                              continue
+                          event_id = new.get("eventId")
+                          if not event_id or new.get("ownerType", "EVENT") != "EVENT":
+                              continue
+                          source = events.get_item(Key={"eventId": event_id}, ConsistentRead=True).get("Item", {})
+                          if source.get("masterType") != "RACE" or source.get("masterEventId"):
+                              continue
+                          body = {"type": "detect", "masterEventId": event_id,
+                                  "photoId": new["photoId"], "s3KeyOriginal": new["s3KeyOriginal"],
+                                  "capturedAt": new.get("createdAt"), "uploadedAt": new.get("uploadedAt")}
+                          sqs.send_message(QueueUrl=os.environ["PIPELINE_QUEUE_URL"], MessageBody=json.dumps(body))
+                      elif table == os.environ["APPROVALS_TABLE_NAME"]:
+                          if name == "REMOVE":
+                              continue
+                          sqs.send_message(QueueUrl=os.environ["PIPELINE_QUEUE_URL"],
+                              MessageBody=json.dumps({"type":"match_approval","approvalId":new["approvalId"]}))
+                      elif table == os.environ["DETECTIONS_TABLE_NAME"]:
+                          if name == "REMOVE":
+                              continue
+                          if new.get("status") != "MATCHABLE" or old.get("status") == "MATCHABLE":
+                              continue
+                          sqs.send_message(QueueUrl=os.environ["PIPELINE_QUEUE_URL"],
+                              MessageBody=json.dumps({"type":"match_detection","detectionId":new["detectionId"]}))
+                      elif table == os.environ["TRANSFERS_TABLE_NAME"]:
+                          if name == "REMOVE" or new.get("status") != "PENDING" or old.get("status") == "PENDING":
+                              continue
+                          sqs.send_message(QueueUrl=os.environ["TRANSFER_QUEUE_URL"],
+                              MessageBody=json.dumps({"transferId":new["transferId"]}))
+                  except Exception:
+                      log.exception("master stream dispatch failed table=%s seq=%s",
+                          record.get("eventSourceARN", "").split("/table/")[-1].split("/stream/")[0], seq)
+                      failed.append({"itemIdentifier": seq})
+              return {"batchItemFailures": failed}
+
+  MasterPhotoStreamMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt PhotosTable.StreamArn
+      FunctionName: !Ref MasterEventDispatcher
+      StartingPosition: LATEST
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 1
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt MasterStreamDlq.Arn
+
+  MasterApprovalStreamMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt MasterApprovalsTable.StreamArn
+      FunctionName: !Ref MasterEventDispatcher
+      StartingPosition: LATEST
+      BatchSize: 100
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt MasterStreamDlq.Arn
+
+  MasterDetectionStreamMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt MasterDetectionsTable.StreamArn
+      FunctionName: !Ref MasterEventDispatcher
+      StartingPosition: LATEST
+      BatchSize: 100
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt MasterStreamDlq.Arn
+
+  MasterTransferStreamMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt MasterTransfersTable.StreamArn
+      FunctionName: !Ref MasterEventDispatcher
+      StartingPosition: LATEST
+      BatchSize: 100
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt MasterStreamDlq.Arn
+
+  MasterEventWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-master-event-worker
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: master-event-worker
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: '*'
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+                Resource:
+                  - !GetAtt EventsTable.Arn
+                  - !GetAtt PhotosTable.Arn
+                  - !Sub ${PhotosTable.Arn}/index/*
+                  - !GetAtt MasterApprovalsTable.Arn
+                  - !Sub ${MasterApprovalsTable.Arn}/index/*
+                  - !GetAtt MasterDetectionsTable.Arn
+                  - !Sub ${MasterDetectionsTable.Arn}/index/*
+                  - !GetAtt MasterTransfersTable.Arn
+                  - !Sub ${MasterTransfersTable.Arn}/index/*
+                  - !GetAtt MasterAuditTable.Arn
+                  - !Sub ${MasterAuditTable.Arn}/index/*
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: !Sub arn:aws:s3:::${StackPrefix}-${Environment}-events-photos/*
+              - Effect: Allow
+                Action: [rekognition:DetectText]
+                Resource: '*'
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes, sqs:ChangeMessageVisibility]
+                Resource:
+                  - !GetAtt MasterPipelineQueue.Arn
+                  - !GetAtt MasterTransferQueue.Arn
+              - Effect: Allow
+                Action: [sqs:SendMessage]
+                Resource: !GetAtt MasterPipelineQueue.Arn
+
+  MasterEventWorker:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-master-event-worker
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 1024
+      Timeout: 300
+      Role: !GetAtt MasterEventWorkerRole.Arn
+      Environment:
+        Variables:
+          MASTER_REKOGNITION_ENABLED: !Ref MasterRekognitionEnabled
+          MASTER_AUTO_FULFILLMENT_ENABLED: !Ref MasterAutoFulfillmentEnabled
+          MASTER_REKOGNITION_MIN_CONFIDENCE: !Ref MasterRekognitionMinConfidence
+          EVENTS_TABLE: !Ref EventsTable
+          PHOTOS_TABLE: !Ref PhotosTable
+          APPROVALS_TABLE: !Ref MasterApprovalsTable
+          DETECTIONS_TABLE: !Ref MasterDetectionsTable
+          TRANSFERS_TABLE: !Ref MasterTransfersTable
+          AUDIT_TABLE: !Ref MasterAuditTable
+          PIPELINE_QUEUE_URL: !Ref MasterPipelineQueue
+          PHOTO_BUCKET: !Sub ${StackPrefix}-${Environment}-events-photos
+      Code:
+        ZipFile: |
+          import hashlib, json, logging, os, re, time, uuid
+          from datetime import datetime, timezone
+          import boto3
+          from boto3.dynamodb.conditions import Key
+          from botocore.exceptions import ClientError
+          log = logging.getLogger()
+          log.setLevel(logging.INFO)
+          ddb = boto3.resource("dynamodb")
+          events = ddb.Table(os.environ["EVENTS_TABLE"])
+          photos = ddb.Table(os.environ["PHOTOS_TABLE"])
+          approvals = ddb.Table(os.environ["APPROVALS_TABLE"])
+          detections = ddb.Table(os.environ["DETECTIONS_TABLE"])
+          transfers = ddb.Table(os.environ["TRANSFERS_TABLE"])
+          audit = ddb.Table(os.environ["AUDIT_TABLE"])
+          sqs = boto3.client("sqs")
+          s3 = boto3.client("s3")
+          rekognition = boto3.client("rekognition")
+          SHARDS = 16
+          def shard(value):
+              return int(hashlib.sha256(value.encode()).hexdigest()[:8], 16) % SHARDS
+          def enqueue(body):
+              sqs.send_message(QueueUrl=os.environ["PIPELINE_QUEUE_URL"], MessageBody=json.dumps(body))
+          def query_all(table, partition, start_key=None):
+              args = {"IndexName":"byMasterBib", "KeyConditionExpression":Key("gsi1pk").eq(partition),
+                      "Limit":100, "ConsistentRead":False}
+              if start_key:
+                  args["ExclusiveStartKey"] = start_key
+              return table.query(**args)
+          def create_transfer(master_id, photo_id, clone_id, request_id, bib, captured_at,
+                              source_key, detection_id, confidence):
+              transfer_id = str(uuid.uuid5(uuid.NAMESPACE_URL, master_id + "|" + photo_id + "|" + clone_id))
+              now = datetime.now(timezone.utc).isoformat()
+              item = {"transferId":transfer_id, "masterEventId":master_id, "cloneEventId":clone_id,
+                      "requestId":request_id, "sourcePhotoId":photo_id, "sourceKey":source_key,
+                      "detectionId":detection_id, "bibNumber":bib, "confidence":confidence,
+                      "capturedAt":captured_at, "status":"PENDING", "createdAt":now,
+                      "gsi1pk":"STATUS#PENDING#SHARD#" + str(shard(transfer_id)),
+                      "gsi1sk":now + "#" + transfer_id,
+                      "gsi2pk":"MASTER#" + master_id + "#PHOTO#" + photo_id + "#SHARD#" + str(shard(transfer_id)),
+                      "gsi2sk":clone_id + "#" + transfer_id}
+              try:
+                  transfers.put_item(Item=item, ConditionExpression="attribute_not_exists(transferId)")
+              except ClientError as e:
+                  if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+          def match_task(task):
+              kind = task["type"]
+              record_id = task["approvalId"] if kind == "match_approval" else task["detectionId"]
+              if kind in ("match_approval", "match_detection"):
+                  source_table = approvals if kind == "match_approval" else detections
+                  source_key = "approvalId" if kind == "match_approval" else "detectionId"
+                  source = source_table.get_item(Key={source_key:record_id}, ConsistentRead=True).get("Item")
+                  if not source:
+                      return
+                  if kind == "match_detection" and source.get("status") != "MATCHABLE":
+                      return
+                  for n in range(SHARDS):
+                      enqueue({"type":"query_matches", "sourceType":kind, "sourceId":record_id,
+                               "shard":n})
+                  return
+              if kind != "query_matches":
+                  raise ValueError("unsupported match task")
+              source_type, source_id, n = task["sourceType"], task["sourceId"], int(task["shard"])
+              if source_type == "match_approval":
+                  approval = approvals.get_item(Key={"approvalId":source_id}, ConsistentRead=True).get("Item")
+                  if not approval:
+                      return
+                  master_id, bib = approval["masterEventId"], approval["bibNumber"]
+                  table = detections
+                  partition = "MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n)
+                  start = task.get("startKey")
+              else:
+                  detection = detections.get_item(Key={"detectionId":source_id}, ConsistentRead=True).get("Item")
+                  if not detection or detection.get("status") != "MATCHABLE":
+                      return
+                  master_id, bib = detection["masterEventId"], detection["bibNumber"]
+                  table = approvals
+                  partition = "MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n)
+                  start = task.get("startKey")
+              result = query_all(table, partition, start)
+              for candidate in result.get("Items", []):
+                  if source_type == "match_approval":
+                      if candidate.get("status") != "MATCHABLE":
+                          continue
+                      photo = photos.get_item(Key={"photoId":candidate["photoId"]}, ConsistentRead=True).get("Item")
+                      if not photo or photo.get("status") != "ready":
+                          continue
+                      create_transfer(master_id, candidate["photoId"], approval["cloneEventId"],
+                          approval["requestId"], bib, candidate["capturedAt"],
+                          candidate["s3KeyOriginal"], candidate["detectionId"], candidate.get("confidence", 0))
+                  else:
+                      create_transfer(master_id, detection["photoId"], candidate["cloneEventId"],
+                          candidate["requestId"], bib, detection["capturedAt"],
+                          detection["s3KeyOriginal"], detection["detectionId"], detection.get("confidence", 0))
+              if result.get("LastEvaluatedKey"):
+                  enqueue({"type":"query_matches", "sourceType":source_type, "sourceId":source_id,
+                           "shard":n, "startKey":result["LastEvaluatedKey"]})
+          def claim_analysis(master_id, photo_id, bib_min, bib_max):
+              marker_key = master_id + "|" + photo_id + "|" + str(bib_min) + "|" + str(bib_max)
+              marker_id = "ANALYSIS#" + hashlib.sha256(marker_key.encode()).hexdigest()
+              now = int(time.time())
+              lease_until = now + 600
+              marker = {"detectionId":marker_id, "analysisStatus":"PROCESSING",
+                        "masterEventId":master_id, "photoId":photo_id, "leaseUntil":lease_until,
+                        "createdAt":datetime.now(timezone.utc).isoformat()}
+              try:
+                  detections.put_item(Item=marker, ConditionExpression="attribute_not_exists(detectionId)")
+                  return marker_id
+              except ClientError as error:
+                  if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+              existing = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
+              if existing.get("analysisStatus") == "COMPLETE":
+                  return None
+              if int(existing.get("leaseUntil", 0)) > now:
+                  raise RuntimeError("photo analysis is already running")
+              try:
+                  detections.update_item(
+                      Key={"detectionId":marker_id},
+                      UpdateExpression="SET analysisStatus=:processing, leaseUntil=:lease",
+                      ConditionExpression="analysisStatus <> :complete AND (attribute_not_exists(leaseUntil) OR leaseUntil <= :now)",
+                      ExpressionAttributeValues={":processing":"PROCESSING", ":lease":lease_until,
+                                                 ":complete":"COMPLETE", ":now":now})
+                  return marker_id
+              except ClientError as error:
+                  if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+                  latest = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
+                  if latest.get("analysisStatus") == "COMPLETE":
+                      return None
+                  raise RuntimeError("photo analysis claim changed concurrently")
+          def complete_analysis(marker_id):
+              detections.update_item(
+                  Key={"detectionId":marker_id},
+                  UpdateExpression="SET analysisStatus=:complete, completedAt=:now REMOVE leaseUntil",
+                  ConditionExpression="analysisStatus = :processing",
+                  ExpressionAttributeValues={":complete":"COMPLETE", ":processing":"PROCESSING",
+                                             ":now":datetime.now(timezone.utc).isoformat()})
+          def detect(task):
+              if os.environ["MASTER_REKOGNITION_ENABLED"] != "true":
+                  return
+              master_id, photo_id = task["masterEventId"], task["photoId"]
+              master = events.get_item(Key={"eventId":master_id}, ConsistentRead=True).get("Item")
+              if not master or master.get("masterType") != "RACE":
+                  return
+              bib_min, bib_max = master.get("bibNumberMin"), master.get("bibNumberMax")
+              if bib_min is None or bib_max is None:
+                  log.warning("Master event has no bib range; skipping OCR master=%s", master_id)
+                  return
+              photo = photos.get_item(Key={"photoId":photo_id}, ConsistentRead=True).get("Item")
+              if not photo or photo.get("eventId") != master_id or photo.get("status") != "ready":
+                  return
+              marker_id = claim_analysis(master_id, photo_id, bib_min, bib_max)
+              if marker_id is None:
+                  return
+              response = rekognition.detect_text(Image={"S3Object":{"Bucket":os.environ["PHOTO_BUCKET"],
+                                                                     "Name":photo["s3KeyOriginal"]}})
+              threshold = float(os.environ["MASTER_REKOGNITION_MIN_CONFIDENCE"])
+              best = {}
+              for item in response.get("TextDetections", []):
+                  if item.get("Type") != "LINE":
+                      continue
+                  detected_text = item.get("DetectedText", "").strip()
+                  if not re.fullmatch(r"\d{1,9}", detected_text):
+                      continue
+                  bib = str(int(detected_text))
+                  if not int(bib_min) <= int(bib) <= int(bib_max):
+                      continue
+                  conf = float(item.get("Confidence", 0))
+                  if bib not in best or best[bib][0] < conf:
+                      best[bib] = (conf, detected_text)
+              for bib, (conf, detected_text) in best.items():
+                  detection_id = hashlib.sha256((master_id + "|" + photo_id + "|" + bib).encode()).hexdigest()
+                  n = shard(detection_id)
+                  status = "MATCHABLE" if conf >= threshold and os.environ["MASTER_AUTO_FULFILLMENT_ENABLED"] == "true" else "REVIEW_REQUIRED"
+                  item = {"detectionId":detection_id, "masterEventId":master_id, "photoId":photo_id,
+                          "bibNumber":bib, "detectedBib":detected_text, "confidence":conf, "status":status,
+                          "capturedAt":photo["createdAt"], "s3KeyOriginal":photo["s3KeyOriginal"],
+                          "createdAt":datetime.now(timezone.utc).isoformat(), "revision":1,
+                          "gsi1pk":"MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n),
+                          "gsi1sk":photo["createdAt"] + "#" + photo_id,
+                          "gsi2pk":"MASTER#" + master_id + "#PHOTO#" + photo_id + "#SHARD#" + str(n),
+                          "gsi2sk":photo["createdAt"] + "#" + detection_id,
+                          "gsi3pk":"MASTER#" + master_id + "#STATUS#" + status + "#SHARD#" + str(n),
+                          "gsi3sk":photo["createdAt"] + "#" + detection_id}
+                  try:
+                      detections.put_item(Item=item, ConditionExpression="attribute_not_exists(detectionId)")
+                  except ClientError as e:
+                      if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                          raise
+              complete_analysis(marker_id)
+          def copy_object(source, destination, optional=False):
+              if not source:
+                  return None
+              bucket = os.environ["PHOTO_BUCKET"]
+              try:
+                  s3.head_object(Bucket=bucket, Key=source)
+              except ClientError as e:
+                  if optional and e.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
+                      return None
+                  raise
+              s3.copy_object(Bucket=bucket, Key=destination, CopySource={"Bucket":bucket,"Key":source})
+              s3.head_object(Bucket=bucket, Key=destination)
+              return destination
+          def transfer(task):
+              transfer_id = task["transferId"]
+              row = transfers.get_item(Key={"transferId":transfer_id}, ConsistentRead=True).get("Item")
+              if not row or row.get("status") == "COMPLETE":
+                  return
+              source = photos.get_item(Key={"photoId":row["sourcePhotoId"]}, ConsistentRead=True).get("Item")
+              if not source or source.get("eventId") != row["masterEventId"] or source.get("status") != "ready":
+                  raise RuntimeError("master source photo is not ready")
+              clone = events.get_item(Key={"eventId":row["cloneEventId"]}, ConsistentRead=True).get("Item")
+              if not clone or clone.get("masterEventId") != row["masterEventId"]:
+                  raise RuntimeError("target clone relationship changed")
+              dest_base = "eventos/" + row["cloneEventId"] + "/shared/" + transfer_id
+              original = copy_object(row["sourceKey"], dest_base + ".jpg")
+              medium_source = source.get("s3KeyMedium")
+              small_source = source.get("s3KeySmall")
+              if not medium_source:
+                  medium_source = row["sourceKey"][:-4] + "_m.jpg" if row["sourceKey"].endswith(".jpg") else None
+              if not small_source:
+                  small_source = row["sourceKey"][:-4] + "_s.jpg" if row["sourceKey"].endswith(".jpg") else None
+              medium = copy_object(medium_source, dest_base + "_m.jpg", optional=True)
+              small = copy_object(small_source, dest_base + "_s.jpg", optional=True)
+              now = datetime.now(timezone.utc).isoformat()
+              photo = {"photoId":transfer_id, "eventId":row["cloneEventId"],
+                       "eventSortKey":row["capturedAt"] + "#" + transfer_id,
+                       "ownerType":"EVENT", "ownerId":row["cloneEventId"], "guestId":"internal",
+                       "createdAt":row["capturedAt"], "uploadedAt":now, "status":"ready",
+                       "s3KeyOriginal":original, "shared":True, "sharedByUserId":"ones-master",
+                       "sharedByName":"Ones", "ownerName":"Fotografía oficial",
+                       "masterSourcePhotoId":row["sourcePhotoId"], "masterEventId":row["masterEventId"],
+                       "masterRequestId":row["requestId"], "masterBibNumber":row["bibNumber"]}
+              if medium: photo["s3KeyMedium"] = medium
+              if small: photo["s3KeySmall"] = small
+              try:
+                  photos.put_item(Item=photo, ConditionExpression="attribute_not_exists(photoId)")
+              except ClientError as e:
+                  if e.response["Error"]["Code"] != "ConditionalCheckFailedException":
+                      raise
+                  existing = photos.get_item(Key={"photoId":transfer_id}, ConsistentRead=True).get("Item", {})
+                  if existing.get("eventId") != row["cloneEventId"] or existing.get("masterSourcePhotoId") != row["sourcePhotoId"]:
+                      raise RuntimeError("deterministic clone photo ID collision")
+              audit_id = transfer_id + "#TRANSFER_COMPLETE"
+              n = shard(audit_id)
+              stamp = datetime.now(timezone.utc).isoformat()
+              audit_row = {"auditId":audit_id, "masterEventId":row["masterEventId"],
+                           "cloneEventId":row["cloneEventId"], "requestId":row["requestId"],
+                           "photoId":row["sourcePhotoId"], "actorId":"master-fulfillment-worker",
+                           "entityType":"MEDIA", "entityId":row["sourcePhotoId"],
+                           "action":"MASTER_PHOTO_TRANSFERRED", "bibNumber":row["bibNumber"],
+                           "result":"SUCCESS", "occurredAt":stamp,
+                           "gsi1pk":"MASTER#" + row["masterEventId"] + "#SHARD#" + str(n),
+                           "gsi1sk":stamp + "#" + audit_id,
+                           "gsi2pk":"MASTER#" + row["masterEventId"] + "#BIB#" + row["bibNumber"] + "#SHARD#" + str(n),
+                           "gsi2sk":stamp + "#" + audit_id,
+                           "gsi4pk":"MASTER#" + row["masterEventId"] + "#CLONE#" + row["cloneEventId"] + "#SHARD#" + str(n),
+                           "gsi4sk":stamp + "#" + audit_id,
+                           "gsi5pk":"MASTER#" + row["masterEventId"] + "#REQUEST#" + row["requestId"] + "#SHARD#" + str(n),
+                           "gsi5sk":stamp + "#" + audit_id,
+                           "gsi6pk":"MASTER#" + row["masterEventId"] + "#PHOTO#" + row["sourcePhotoId"] + "#SHARD#" + str(n),
+                           "gsi6sk":stamp + "#" + audit_id}
+              ddb.meta.client.transact_write_items(TransactItems=[
+                  {"Update":{"TableName":os.environ["TRANSFERS_TABLE"],"Key":{"transferId":{"S":transfer_id}},
+                    "UpdateExpression":"SET #s = :done, gsi1pk = :donePk, completedAt = :now, destinationPhotoId = :photo",
+                    "ConditionExpression":"#s = :pending","ExpressionAttributeNames":{"#s":"status"},
+                    "ExpressionAttributeValues":{":done":{"S":"COMPLETE"},":pending":{"S":"PENDING"},
+                                                 ":donePk":{"S":"STATUS#COMPLETE#SHARD#" + str(shard(transfer_id))},
+                                                 ":now":{"S":now},":photo":{"S":transfer_id}}}},
+                  {"Put":{"TableName":os.environ["AUDIT_TABLE"],"Item":{k:{"S":v} for k,v in audit_row.items()},
+                    "ConditionExpression":"attribute_not_exists(auditId)"}}])
+          def handler(event, context):
+              failures = []
+              for record in event.get("Records", []):
+                  try:
+                      body = json.loads(record["body"])
+                      if body.get("type") == "detect": detect(body)
+                      elif body.get("type", "").startswith("match_") or body.get("type") == "query_matches":
+                          match_task(body)
+                      elif "transferId" in body:
+                          transfer(body)
+                      else:
+                          raise ValueError("unknown Master Event job")
+                  except Exception:
+                      log.exception("master event job failed messageId=%s", record.get("messageId"))
+                      failures.append({"itemIdentifier":record.get("messageId")})
+              return {"batchItemFailures":failures}
+
+  MasterPipelineWorkerMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt MasterPipelineQueue.Arn
+      FunctionName: !Ref MasterEventWorker
+      BatchSize: 1
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: !Ref MasterPhotoAnalysisMaxConcurrency
+
+  MasterTransferWorkerMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt MasterTransferQueue.Arn
+      FunctionName: !Ref MasterEventWorker
+      BatchSize: 1
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: !Ref MasterTransferMaxConcurrency
+
+  MasterPipelineDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-pipeline-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterPipelineDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterTransferDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-transfer-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterTransferDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterStreamDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-stream-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterStreamDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterPipelineQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-pipeline-queue-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterPipelineQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterTransferQueueAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-transfer-queue-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterTransferQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 300
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterEventWorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-event-worker-errors
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MasterEventWorker
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterEventWorkerThrottlesAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-event-worker-throttles
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MasterEventWorker
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterEventWorkerDurationP99Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-event-worker-duration-p99
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MasterEventWorker
+      ExtendedStatistic: p99.0
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 270000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterEventDispatcherIteratorAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-dispatcher-iterator-age
+      Namespace: AWS/Lambda
+      MetricName: IteratorAge
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MasterEventDispatcher
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 60000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterPipelineBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-pipeline-backlog
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterPipelineQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 1000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterTransferBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-transfer-backlog
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterTransferQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 1000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  MasterDiscoveryProjectionDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-master-discovery-projection-dlq
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  MasterDiscoveryProjectorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-master-discovery-projector
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: master-discovery-projector
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - dynamodb:DescribeStream
+                  - dynamodb:GetRecords
+                  - dynamodb:GetShardIterator
+                Resource: !GetAtt EventsTable.StreamArn
+              - Effect: Allow
+                Action:
+                  - dynamodb:ListStreams
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt MasterDiscoveryTable.Arn
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                Resource: !GetAtt MasterDiscoveryProjectionDlq.Arn
+
+  MasterDiscoveryProjector:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-master-discovery-projector
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 512
+      Timeout: 60
+      Role: !GetAtt MasterDiscoveryProjectorRole.Arn
+      Environment:
+        Variables:
+          MASTER_DISCOVERY_TABLE: !Ref MasterDiscoveryTable
+      Code:
+        ZipFile: |
+          import hashlib
+          import logging
+          import os
+          from datetime import datetime
+
+          import boto3
+          from botocore.exceptions import ClientError
+
+          table = boto3.resource("dynamodb").Table(os.environ["MASTER_DISCOVERY_TABLE"])
+          logger = logging.getLogger()
+          logger.setLevel(logging.INFO)
+
+          def _decode(image):
+              item = {}
+              for key, value in (image or {}).items():
+                  if "S" in value:
+                      item[key] = value["S"]
+                  elif "N" in value:
+                      number = value["N"]
+                      item[key] = int(number) if "." not in number else float(number)
+                  elif "BOOL" in value:
+                      item[key] = value["BOOL"]
+              return item
+
+          def _revision(item):
+              try:
+                  return int(item.get("masterRevision") or 0)
+              except (TypeError, ValueError):
+                  return 0
+
+          def _delete(event_id, revision):
+              try:
+                  table.delete_item(
+                      Key={"eventId": event_id},
+                      ConditionExpression="attribute_not_exists(revision) OR revision <= :revision",
+                      ExpressionAttributeValues={":revision": revision},
+                  )
+              except ClientError as error:
+                  if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                      raise
+
+          def _apply(record):
+              stream = record.get("dynamodb", {})
+              old_item = _decode(stream.get("OldImage"))
+              item = _decode(stream.get("NewImage"))
+              if record.get("eventName") == "REMOVE":
+                  if old_item.get("mode") == "MASTER" and old_item.get("eventId"):
+                      _delete(old_item["eventId"], _revision(old_item))
+                  return
+              if item.get("mode") != "MASTER":
+                  if old_item.get("mode") == "MASTER" and old_item.get("eventId"):
+                      _delete(old_item["eventId"], max(_revision(old_item), _revision(item)))
+                  return
+              event_id = item.get("eventId")
+              if not event_id:
+                  return
+              revision = _revision(item)
+              if item.get("masterType") != "RACE" or item.get("masterPublished") is not True:
+                  if old_item.get("masterPublished") is True:
+                      _delete(event_id, revision)
+                  return
+
+              starts_at = item["startAt"]
+              parsed = datetime.fromisoformat(starts_at.replace("Z", "+00:00"))
+              sort_key = f"{int(parsed.timestamp() * 1000):013d}#{event_id}"
+              shard = int(hashlib.sha256(event_id.encode("utf-8")).hexdigest(), 16) % 16
+              projection = {
+                  "eventId": event_id,
+                  "type": item["masterType"],
+                  "title": item["title"],
+                  "description": item.get("objective", ""),
+                  "location": item.get("location", ""),
+                  "startAt": item["startAt"],
+                  "endAt": item["endAt"],
+                  "revision": revision,
+                  "packageName": item["packageName"],
+                  "packagePrice": item["packagePrice"],
+                  "packageCurrency": item["packageCurrency"],
+                  "salesCloseAt": item["salesCloseAt"],
+                  "ttl": int(datetime.fromisoformat(
+                      item["salesCloseAt"].replace("Z", "+00:00")).timestamp()) + 604800,
+                  "gsi1pk": f"MASTER#RACE#SHARD#{shard}",
+                  "gsi1sk": sort_key,
+              }
+              try:
+                  table.put_item(
+                      Item=projection,
+                      ConditionExpression="attribute_not_exists(revision) OR revision <= :revision",
+                      ExpressionAttributeValues={":revision": revision},
+                  )
+              except ClientError as error:
+                  if error.response.get("Error", {}).get("Code") != "ConditionalCheckFailedException":
+                      raise
+
+          def handler(event, context):
+              failures = []
+              for record in event.get("Records", []):
+                  try:
+                      _apply(record)
+                  except Exception:
+                      logger.exception(
+                          "master discovery projection failed sequence=%s",
+                          record.get("dynamodb", {}).get("SequenceNumber"),
+                      )
+                      failures.append({"itemIdentifier": record.get("dynamodb", {}).get("SequenceNumber")})
+              return {"batchItemFailures": failures}
+
+  MasterDiscoveryProjectorEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      Enabled: true
+      EventSourceArn: !GetAtt EventsTable.StreamArn
+      FunctionName: !Ref MasterDiscoveryProjector
+      StartingPosition: TRIM_HORIZON
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 1
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes:
+        - ReportBatchItemFailures
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt MasterDiscoveryProjectionDlq.Arn
+
+  MasterDiscoveryProjectionDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-discovery-projector-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt MasterDiscoveryProjectionDlq.QueueName
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
+
+  MasterDiscoveryIteratorAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-master-discovery-iterator-age
+      Namespace: AWS/Lambda
+      MetricName: IteratorAge
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref MasterDiscoveryProjector
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 60000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlertsTopic
 
   CollectionsTable:
     Type: AWS::DynamoDB::Table
@@ -600,6 +2051,8 @@ Resources:
     Properties:
       TableName: !Sub ${StackPrefix}-${Environment}-photos
       BillingMode: PAY_PER_REQUEST
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
       Tags:
         - Key: Environment
           Value: !Ref Environment
@@ -2518,6 +3971,20 @@ Resources:
                 Resource:
                   - !GetAtt EventsTable.Arn
                   - !Sub ${EventsTable.Arn}/index/*
+                  - !GetAtt MasterCollaboratorsTable.Arn
+                  - !Sub ${MasterCollaboratorsTable.Arn}/index/*
+                  - !GetAtt MasterDiscoveryTable.Arn
+                  - !Sub ${MasterDiscoveryTable.Arn}/index/*
+                  - !GetAtt MasterRequestsTable.Arn
+                  - !Sub ${MasterRequestsTable.Arn}/index/*
+                  - !GetAtt MasterAuditTable.Arn
+                  - !Sub ${MasterAuditTable.Arn}/index/*
+                  - !GetAtt MasterApprovalsTable.Arn
+                  - !Sub ${MasterApprovalsTable.Arn}/index/*
+                  - !GetAtt MasterDetectionsTable.Arn
+                  - !Sub ${MasterDetectionsTable.Arn}/index/*
+                  - !GetAtt MasterTransfersTable.Arn
+                  - !Sub ${MasterTransfersTable.Arn}/index/*
                   - !GetAtt CollectionsTable.Arn
                   - !Sub ${CollectionsTable.Arn}/index/*
                   - !GetAtt CollectionMembersTable.Arn
@@ -2602,6 +4069,7 @@ Resources:
                   - !GetAtt TournamentScoringQueue.Arn
                   - !GetAtt SecretSantaJobsQueue.Arn
                   - !GetAtt SecretSantaEmailsQueue.Arn
+                  - !GetAtt MasterPipelineQueue.Arn
         - PolicyName: ones-s3
           PolicyDocument:
             Version: '2012-10-17'
@@ -2803,6 +4271,24 @@ Resources:
               Value: !Ref InvitationEmailActionTokenSecret
             - Name: ONES_EVENTS_TABLE
               Value: !Ref EventsTable
+            - Name: ONES_DYNAMODB_MASTER_COLLABORATORS_TABLE_NAME
+              Value: !Ref MasterCollaboratorsTable
+            - Name: ONES_DYNAMODB_MASTER_DISCOVERY_TABLE_NAME
+              Value: !Ref MasterDiscoveryTable
+            - Name: ONES_DYNAMODB_MASTER_REQUESTS_TABLE_NAME
+              Value: !Ref MasterRequestsTable
+            - Name: ONES_DYNAMODB_MASTER_AUDIT_TABLE_NAME
+              Value: !Ref MasterAuditTable
+            - Name: ONES_DYNAMODB_MASTER_APPROVALS_TABLE_NAME
+              Value: !Ref MasterApprovalsTable
+            - Name: ONES_DYNAMODB_MASTER_DETECTIONS_TABLE_NAME
+              Value: !Ref MasterDetectionsTable
+            - Name: ONES_DYNAMODB_MASTER_TRANSFERS_TABLE_NAME
+              Value: !Ref MasterTransfersTable
+            - Name: ONES_SQS_MASTER_PIPELINE_QUEUE_URL
+              Value: !Ref MasterPipelineQueue
+            - Name: ONES_MASTER_REKOGNITION_ENABLED
+              Value: !Ref MasterRekognitionEnabled
             - Name: ONES_COLLECTIONS_TABLE
               Value: !Ref CollectionsTable
             - Name: ONES_COLLECTION_MEMBERS_TABLE

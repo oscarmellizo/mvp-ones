@@ -27,7 +27,16 @@ public class DynamoEventItem {
     private java.util.List<String> frameIds;
 
     private String eventCode;
-
+    private String masterType;
+    private String masterEventId;
+    private Long masterRevision;
+    private Boolean masterPublished;
+    private String salesCloseAt;
+    private String packageName;
+    private String packagePrice;
+    private String packageCurrency;
+    private Integer bibNumberMin;
+    private Integer bibNumberMax;
     private String gsi1pk;
     private String gsi1sk;
 
@@ -148,6 +157,96 @@ public class DynamoEventItem {
 
     public void setEventCode(String eventCode) {
         this.eventCode = eventCode;
+    }
+
+    @DynamoDbAttribute("masterType")
+    public String getMasterType() {
+        return masterType;
+    }
+
+    public void setMasterType(String masterType) {
+        this.masterType = masterType;
+    }
+
+    @DynamoDbAttribute("masterEventId")
+    public String getMasterEventId() {
+        return masterEventId;
+    }
+
+    public void setMasterEventId(String masterEventId) {
+        this.masterEventId = masterEventId;
+    }
+
+    @DynamoDbAttribute("masterRevision")
+    public Long getMasterRevision() {
+        return masterRevision;
+    }
+
+    public void setMasterRevision(Long masterRevision) {
+        this.masterRevision = masterRevision;
+    }
+
+    @DynamoDbAttribute("masterPublished")
+    public Boolean getMasterPublished() {
+        return masterPublished;
+    }
+
+    public void setMasterPublished(Boolean masterPublished) {
+        this.masterPublished = masterPublished;
+    }
+
+    @DynamoDbAttribute("salesCloseAt")
+    public String getSalesCloseAt() {
+        return salesCloseAt;
+    }
+
+    public void setSalesCloseAt(String salesCloseAt) {
+        this.salesCloseAt = salesCloseAt;
+    }
+
+    @DynamoDbAttribute("packageName")
+    public String getPackageName() {
+        return packageName;
+    }
+
+    public void setPackageName(String packageName) {
+        this.packageName = packageName;
+    }
+
+    @DynamoDbAttribute("packagePrice")
+    public String getPackagePrice() {
+        return packagePrice;
+    }
+
+    public void setPackagePrice(String packagePrice) {
+        this.packagePrice = packagePrice;
+    }
+
+    @DynamoDbAttribute("packageCurrency")
+    public String getPackageCurrency() {
+        return packageCurrency;
+    }
+
+    public void setPackageCurrency(String packageCurrency) {
+        this.packageCurrency = packageCurrency;
+    }
+
+    @DynamoDbAttribute("bibNumberMin")
+    public Integer getBibNumberMin() {
+        return bibNumberMin;
+    }
+
+    public void setBibNumberMin(Integer bibNumberMin) {
+        this.bibNumberMin = bibNumberMin;
+    }
+
+    @DynamoDbAttribute("bibNumberMax")
+    public Integer getBibNumberMax() {
+        return bibNumberMax;
+    }
+
+    public void setBibNumberMax(Integer bibNumberMax) {
+        this.bibNumberMax = bibNumberMax;
     }
 
     @DynamoDbSecondaryPartitionKey(indexNames = "gsi1")

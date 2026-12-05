@@ -309,6 +309,8 @@ Resources:
                   - dynamodb:DescribeTable
                   - dynamodb:DescribeContinuousBackups
                   - dynamodb:DescribeTimeToLive
+                  - dynamodb:DescribeStream
+                  - dynamodb:ListStreams
                   - dynamodb:ListTables
                   - dynamodb:ListTagsOfResource
                   - dynamodb:TagResource

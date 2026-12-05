@@ -45,6 +45,9 @@ public class UpdateEventUseCase {
         if (!requesterUserId.trim().equals(existing.getOwnerId())) {
             throw new EventForbiddenException(eventId);
         }
+        if (existing.getMode() == Event.Mode.MASTER) {
+            throw new EventForbiddenException(eventId);
+        }
 
         String nextCoverKey = existing.getCoverKey();
         boolean coverChanged = false;
@@ -72,7 +75,10 @@ public class UpdateEventUseCase {
                 nextAllowGuestInvites,
                 existing.isInviteLinkEnabled(),
                 nextFrameIds,
-                existing.getEventCode()
+                existing.getEventCode(),
+                existing.getMasterType(),
+                existing.getMasterEventId(),
+                existing.getMasterRevision()
         );
 
         log.info("Updating event eventId={}, ownerId={}, coverChanged={}, frameCount={}",

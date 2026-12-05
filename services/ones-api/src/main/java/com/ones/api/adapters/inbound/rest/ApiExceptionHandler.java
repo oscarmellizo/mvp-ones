@@ -45,6 +45,9 @@ import com.ones.api.application.secret_santa.SecretSantaConflictException;
 import com.ones.api.application.secret_santa.SecretSantaForbiddenException;
 import com.ones.api.application.secret_santa.SecretSantaNotFoundException;
 import com.ones.api.application.users.EmailConflictException;
+import com.ones.api.application.masterevents.MasterEventConflictException;
+import com.ones.api.application.masterevents.MasterEventNotFoundException;
+import com.ones.api.application.masterevents.MasterEventValidationException;
 
 import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
 
@@ -52,6 +55,30 @@ import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
 public class ApiExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+    @ExceptionHandler(MasterEventNotFoundException.class)
+    public ResponseEntity<Map<String, Object>> masterEventNotFound(MasterEventNotFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of(
+                "error", "master_event_not_found",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(MasterEventConflictException.class)
+    public ResponseEntity<Map<String, Object>> masterEventConflict(MasterEventConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of(
+                "error", "master_event_conflict",
+                "message", ex.getMessage()
+        ));
+    }
+
+    @ExceptionHandler(MasterEventValidationException.class)
+    public ResponseEntity<Map<String, Object>> masterEventValidation(MasterEventValidationException ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                "error", "master_event_invalid",
+                "message", ex.getMessage()
+        ));
+    }
 
     @ExceptionHandler(EventNotFoundException.class)
     public ResponseEntity<Map<String, Object>> notFound(EventNotFoundException ex) {

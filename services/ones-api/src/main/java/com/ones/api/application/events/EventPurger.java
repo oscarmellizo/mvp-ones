@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.ones.api.application.events.ports.EventsRepository;
+import com.ones.api.application.masterevents.MasterEventConflictException;
 import com.ones.api.application.events.ports.ObjectStorage;
 import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.photos.ports.PhotoLikesRepository;
@@ -106,6 +107,9 @@ public class EventPurger {
 
     /** Devuelve el número de fotos borradas. Lanza si alguna foto o la portada no se pudo borrar (el evento se conserva). */
     public int purge(Event event) {
+        if (event.getMode() == Event.Mode.MASTER) {
+            throw new MasterEventConflictException("Master Event sources must be retired by the retention workflow");
+        }
         List<Photo> all = new ArrayList<>();
         String next = null;
         do {
