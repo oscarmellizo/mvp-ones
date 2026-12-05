@@ -29,6 +29,7 @@ class PhotosUploadController extends ChangeNotifier {
   final Map<String, List<PhotoUploadItem>> _activeByEvent = {};
 
   final Map<String, double> _uploadProgressByPhotoId = {};
+  final Set<String> _resyncingPhotoIds = {};
   final Set<String> _finalizingUploads = {};
 
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
@@ -144,6 +145,62 @@ class PhotosUploadController extends ChangeNotifier {
     await _refreshActiveForEvent(eventId);
     _safeNotify();
     unawaited(trigger());
+  }
+
+  bool isResyncingPhoto(String photoId) => _resyncingPhotoIds.contains(photoId);
+
+  Future<bool> retryCompletionByPhotoId({
+    required String eventId,
+    required String photoId,
+  }) async {
+    if (!useLocalQueue ||
+        _currentOwnerId == null ||
+        eventId.isEmpty ||
+        photoId.isEmpty ||
+        !_resyncingPhotoIds.add(photoId)) {
+      return false;
+    }
+    _safeNotify();
+    try {
+      final item = (_activeByEvent[eventId] ?? const <PhotoUploadItem>[])
+          .where((upload) => upload.photoId == photoId)
+          .firstOrNull;
+      final originalKey = item?.s3KeyOriginal;
+      if (item == null ||
+          item.status.trim().toLowerCase() != 'uploaded' ||
+          originalKey == null ||
+          originalKey.isEmpty) {
+        return false;
+      }
+      await api.complete(
+        eventId: item.eventId,
+        photoId: item.photoId,
+        s3KeyOriginal: originalKey,
+        createdAt: item.createdAt,
+        originalFilename: item.originalFilename,
+        metadataCreatedAt: item.metadataCreatedAt,
+        filenameCreatedAt: item.filenameCreatedAt,
+        deviceUtcOffsetMinutes: item.deviceUtcOffsetMinutes,
+        createdAtSource: item.createdAtSource,
+      );
+      debugPrint('photo_upload: completion_resynced photoId=$photoId');
+      await _refreshActiveForEvent(eventId);
+      return true;
+    } catch (error) {
+      final errorType = error is DioException
+          ? error.type.name
+          : error.runtimeType.toString();
+      final statusCode =
+          error is DioException ? error.response?.statusCode : null;
+      debugPrint(
+        'photo_upload: failed photoId=$photoId stage=completion_resync '
+        'errorType=$errorType httpStatus=${statusCode ?? 'none'}',
+      );
+      return false;
+    } finally {
+      _resyncingPhotoIds.remove(photoId);
+      _safeNotify();
+    }
   }
 
   Future<void> rehydrateActive() async {
@@ -384,6 +441,8 @@ class PhotosUploadController extends ChangeNotifier {
           );
         }
 
+        final uploadStartedAt = DateTime.now();
+        var uploadStage = 'presign';
         try {
           await db.markUploading(item.id);
           await _refreshActiveForEvent(item.eventId);
@@ -411,6 +470,7 @@ class PhotosUploadController extends ChangeNotifier {
               'photo_upload: put_start eventId=${item.eventId} photoId=${item.photoId} bytes=$localLen',
             );
           }
+          uploadStage = 'upload';
           await api.uploadToPresignedUrl(
             putUrl: presign.putUrl,
             file: file,
@@ -430,6 +490,7 @@ class PhotosUploadController extends ChangeNotifier {
             );
           }
 
+          uploadStage = 'complete';
           await api.complete(
             eventId: item.eventId,
             photoId: item.photoId,
@@ -450,6 +511,10 @@ class PhotosUploadController extends ChangeNotifier {
 
           _uploadProgressByPhotoId[item.photoId] = 1.0;
           await db.markUploaded(item.id);
+          debugPrint(
+            'photo_upload: complete photoId=${item.photoId} bytes=$localLen '
+            'durationMs=${DateTime.now().difference(uploadStartedAt).inMilliseconds}',
+          );
           await _refreshActiveForEvent(item.eventId);
           _safeNotify();
         } catch (e) {
@@ -462,6 +527,11 @@ class PhotosUploadController extends ChangeNotifier {
                     msg.toLowerCase().contains('no such file');
               })();
           if (isMissingLocalFile) {
+            debugPrint(
+              'photo_upload: failed photoId=${item.photoId} '
+              'stage=local_file error=missing '
+              'durationMs=${DateTime.now().difference(uploadStartedAt).inMilliseconds}',
+            );
             if (kDebugMode) {
               debugPrint(
                 'photo_upload: local_file_missing_during_upload eventId=${item.eventId} photoId=${item.photoId}',
@@ -473,6 +543,15 @@ class PhotosUploadController extends ChangeNotifier {
             _safeNotify();
             continue;
           }
+          final errorType =
+              e is DioException ? e.type.name : e.runtimeType.toString();
+          final statusCode = e is DioException ? e.response?.statusCode : null;
+          debugPrint(
+            'photo_upload: failed photoId=${item.photoId} stage=$uploadStage '
+            'errorType=$errorType '
+            'httpStatus=${statusCode ?? 'none'} '
+            'durationMs=${DateTime.now().difference(uploadStartedAt).inMilliseconds}',
+          );
           if (kDebugMode) {
             final extra = e is DioException
                 ? ' type=${e.type} status=${e.response?.statusCode} message=${e.message}'
