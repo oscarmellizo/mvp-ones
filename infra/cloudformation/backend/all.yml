@@ -351,10 +351,6 @@ Resources:
           AttributeType: S
         - AttributeName: gsi2sk
           AttributeType: S
-        - AttributeName: gsi3pk
-          AttributeType: S
-        - AttributeName: gsi3sk
-          AttributeType: S
       KeySchema:
         - AttributeName: collaboratorKey
           KeyType: HASH
