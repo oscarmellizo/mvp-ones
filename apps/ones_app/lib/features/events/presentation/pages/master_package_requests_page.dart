@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/ui/ones_colors.dart';
 import '../../domain/master_event_discovery.dart';
 import '../events_controller.dart';
+import 'master_event_error_text.dart';
 
 class MasterPackageRequestsPage extends StatefulWidget {
   final String cloneEventId;
@@ -34,6 +35,7 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
   String? _cursor;
   String? _pendingIdempotencyKey;
   String? _pendingPayloadFingerprint;
+  String? _submittedRequestId;
   bool _loading = false;
   bool _submitting = false;
   Object? _error;
@@ -67,6 +69,9 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
       setState(() {
         _requests = more ? [..._requests, ...page.items] : page.items;
         _cursor = page.nextCursor;
+        if (page.items.any((item) => item.requestId == _submittedRequestId)) {
+          _submittedRequestId = null;
+        }
       });
     } catch (error) {
       if (mounted) setState(() => _error = error);
@@ -97,12 +102,14 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
     }
     setState(() => _submitting = true);
     try {
-      await context.read<EventsController>().createMasterPackageRequest(
+      final request =
+          await context.read<EventsController>().createMasterPackageRequest(
             cloneEventId: widget.cloneEventId,
             bibNumbers: bibs,
             idempotencyKey: _pendingIdempotencyKey!,
           );
       if (!mounted) return;
+      setState(() => _submittedRequestId = request.requestId);
       _bibController.clear();
       _pendingIdempotencyKey = null;
       _pendingPayloadFingerprint = null;
@@ -250,13 +257,38 @@ class _MasterPackageRequestsPageState extends State<MasterPackageRequestsPage> {
               Card(
                 child: ListTile(
                   title: const Text('No se pudieron cargar tus solicitudes.'),
+                  subtitle: Text(
+                    [
+                      masterEventErrorText(_error!),
+                      if (_submittedRequestId != null)
+                        'La solicitud se envió. Reintenta cargar la lista antes de volver a registrarla.',
+                    ].join('\n'),
+                  ),
                   trailing: TextButton(
                     onPressed: () => _load(),
                     child: const Text('Reintentar'),
                   ),
                 ),
               ),
-            if (!_loading && _requests.isEmpty && _error == null)
+            if (_submittedRequestId != null &&
+                _requests.isEmpty &&
+                _error == null)
+              Card(
+                child: ListTile(
+                  title: const Text('Solicitud enviada.'),
+                  subtitle: const Text(
+                    'La lista todavía no la muestra. Actualízala antes de volver a enviar el dorsal.',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _load(),
+                    child: const Text('Actualizar'),
+                  ),
+                ),
+              ),
+            if (!_loading &&
+                _requests.isEmpty &&
+                _error == null &&
+                _submittedRequestId == null)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Text('Aún no tienes solicitudes.'),
