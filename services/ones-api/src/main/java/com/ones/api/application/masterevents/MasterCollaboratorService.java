@@ -12,10 +12,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import com.ones.api.application.events.ports.EventsRepository;
+import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.masterevents.ports.MasterCollaboratorsRepository;
 import com.ones.api.application.users.ports.UsersRepository;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.masterevents.MasterAuditEntry;
+import com.ones.api.domain.invitations.Invitation;
 import com.ones.api.domain.users.User;
 
 @Service
@@ -25,17 +27,20 @@ public class MasterCollaboratorService {
     private final EventsRepository eventsRepository;
     private final UsersRepository usersRepository;
     private final MasterCollaboratorsRepository collaboratorsRepository;
+    private final InvitationsRepository invitationsRepository;
     private final Clock clock;
 
     public MasterCollaboratorService(
             EventsRepository eventsRepository,
             UsersRepository usersRepository,
             MasterCollaboratorsRepository collaboratorsRepository,
+            InvitationsRepository invitationsRepository,
             Clock clock
     ) {
         this.eventsRepository = eventsRepository;
         this.usersRepository = usersRepository;
         this.collaboratorsRepository = collaboratorsRepository;
+        this.invitationsRepository = invitationsRepository;
         this.clock = clock;
     }
 
@@ -100,10 +105,13 @@ public class MasterCollaboratorService {
             throw new MasterEventValidationException("Target user is not active");
         }
         var assignedAt = clock.instant();
+        String targetEmail = requireEmail(target.getEmail());
+        Invitation guestMembership = acceptedGuestMembership(master, target, targetEmail, assignedAt);
         MasterAuditEntry audit = collaboratorAudit(
                 master.getEventId(), target.getUserId(), actorId, actorEmail, "MASTER_PHOTOGRAPHER_ASSIGNED",
                 null, "PHOTOGRAPHER", assignedAt);
-        collaboratorsRepository.assignPhotographer(master.getEventId(), target.getUserId(), assignedAt, audit);
+        collaboratorsRepository.assignPhotographer(
+                master.getEventId(), target.getUserId(), assignedAt, audit, guestMembership);
         log.info("Master collaborator assigned actorId={} masterEventId={} targetUserId={} role=PHOTOGRAPHER",
                 actorId, master.getEventId(), target.getUserId());
         return new MasterCollaboratorsRepository.Collaborator(
@@ -118,12 +126,37 @@ public class MasterCollaboratorService {
         Event master = requireMaster(eventId);
         String normalizedUserId = requireUserId(targetUserId);
         Instant now = clock.instant();
+        String guestEmail = usersRepository.findById(normalizedUserId)
+                .map(User::getEmail)
+                .filter(email -> email != null && !email.isBlank())
+                .map(MasterCollaboratorService::normalizeEmail)
+                .orElse(null);
         MasterAuditEntry audit = collaboratorAudit(
                 master.getEventId(), normalizedUserId, actorId, actorEmail, "MASTER_PHOTOGRAPHER_REVOKED",
                 "PHOTOGRAPHER", null, now);
-        collaboratorsRepository.revoke(master.getEventId(), normalizedUserId, audit);
+        collaboratorsRepository.revoke(master.getEventId(), normalizedUserId, audit, guestEmail);
         log.info("Master collaborator revoked actorId={} masterEventId={} targetUserId={}",
                 actorId, master.getEventId(), normalizedUserId);
+    }
+
+    private Invitation acceptedGuestMembership(Event master, User target, String email, Instant assignedAt) {
+        Invitation existing = invitationsRepository
+                .findByInviteeEmailAndEventId(email, master.getEventId())
+                .orElse(null);
+        Instant createdAt = existing == null ? assignedAt : existing.getCreatedAt();
+        return new Invitation(
+                master.getEventId(),
+                email,
+                target.getUserId(),
+                master.getOwnerId(),
+                Invitation.Status.accepted,
+                createdAt,
+                assignedAt,
+                master.getTitle(),
+                master.getLocation(),
+                master.getStartAt(),
+                master.getEndAt()
+        );
     }
 
     public List<MasterCollaboratorsRepository.Collaborator> list(String eventId, int limit) {
@@ -151,11 +184,15 @@ public class MasterCollaboratorService {
         if (email == null || email.isBlank()) {
             throw new MasterEventValidationException("Photographer email is required");
         }
-        String normalized = email.trim().toLowerCase(java.util.Locale.ROOT);
+        String normalized = normalizeEmail(email);
         if (normalized.length() > 254 || !normalized.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
             throw new MasterEventValidationException("Photographer email is invalid");
         }
         return normalized;
+    }
+
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private static Photographer photographer(

@@ -3320,7 +3320,6 @@ components:
           type: string
           format: date-time
           nullable: true
-          nullable: true
         packageName:
           type: string
         packagePrice:
@@ -3375,6 +3374,7 @@ components:
         salesCloseAt:
           type: string
           format: date-time
+          nullable: true
     CloneMasterEventResponse:
       type: object
       required: [eventId, masterEventId, masterRevision, title, startAt, endAt]

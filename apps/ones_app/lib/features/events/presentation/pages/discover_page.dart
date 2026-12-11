@@ -40,6 +40,8 @@ class _DiscoverPageState extends State<DiscoverPage> {
     'discover.public',
     'discover.status_label',
     'discover.frames_label',
+    'discover.no_published_master_events',
+    'discover.no_master_events_match',
     'discover.use_template_question',
     'discover.not_now',
     'discover.use_template',
@@ -69,9 +71,9 @@ class _DiscoverPageState extends State<DiscoverPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !context.mounted) return;
       context.read<TranslationsService>().ensurePageTranslations(
-            page: 'discover',
-            requiredKeys: _discoverRequiredKeys,
-          );
+        page: 'discover',
+        requiredKeys: _discoverRequiredKeys,
+      );
       final ctrl = context.read<DiscoverTemplatesController>();
       if (ctrl.templates.isEmpty && !ctrl.loading) {
         ctrl.load();
@@ -98,13 +100,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
     });
     try {
       final page = await context.read<EventsController>().listMasterEvents(
-            limit: 20,
-            cursor: loadMore ? _masterCursor : null,
-          );
+        limit: 20,
+        cursor: loadMore ? _masterCursor : null,
+      );
       if (!mounted || !context.mounted) return;
       setState(() {
-        _masterEvents =
-            loadMore ? [..._masterEvents, ...page.items] : page.items;
+        _masterEvents = loadMore
+            ? [..._masterEvents, ...page.items]
+            : page.items;
         _masterCursor = page.nextCursor;
       });
     } catch (error) {
@@ -126,26 +129,29 @@ class _DiscoverPageState extends State<DiscoverPage> {
     setState(() => _cloningMasterIds.add(master.eventId));
     try {
       final eventId = await context.read<EventsController>().createMasterClone(
-            master.eventId,
-            idempotencyKey: key,
-          );
+        master.eventId,
+        idempotencyKey: key,
+      );
       _cloneIdempotencyKeys.remove(master.eventId);
       if (!context.mounted) return;
-      Navigator.of(context).pushNamed(
-        EventDetailPage.routeName,
-        arguments: eventId,
-      );
+      Navigator.of(
+        context,
+      ).pushNamed(EventDetailPage.routeName, arguments: eventId);
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
-        ..showSnackBar(SnackBar(
-          content: Text(context.read<TranslationsService>().translate(
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              context.read<TranslationsService>().translate(
                 'discover.master_clone_failed',
                 fallback:
                     'No se pudo crear tu evento privado. Intenta de nuevo.',
-              )),
-        ));
+              ),
+            ),
+          ),
+        );
     } finally {
       if (mounted) {
         setState(() => _cloningMasterIds.remove(master.eventId));
@@ -169,22 +175,70 @@ class _DiscoverPageState extends State<DiscoverPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(translations.translate(
-              'discover.master_events_failed',
-              fallback: 'No se pudieron cargar las carreras oficiales.',
-            )),
+            Text(
+              translations.translate(
+                'discover.master_events_failed',
+                fallback: 'No se pudieron cargar las carreras oficiales.',
+              ),
+            ),
             TextButton(
               onPressed: _masterLoading ? null : () => _loadMasterEvents(),
-              child: Text(translations.translate(
-                'common.retry',
-                fallback: 'Reintentar',
-              )),
+              child: Text(
+                translations.translate('common.retry', fallback: 'Reintentar'),
+              ),
             ),
           ],
         ),
       );
     }
-    if (events.isEmpty) return const SizedBox.shrink();
+    if (events.isEmpty) {
+      final hasSearch = _searchController.text.trim().isNotEmpty;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, top: 4),
+            child: Text(
+              translations.translate(
+                'discover.master_events_title',
+                fallback: 'Carreras oficiales',
+              ),
+              style: const TextStyle(
+                color: OnesColors.black,
+                fontSize: 19,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          OnesCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translations.translate(
+                    hasSearch
+                        ? 'discover.no_master_events_match'
+                        : 'discover.no_published_master_events',
+                    fallback: hasSearch
+                        ? 'No hay carreras oficiales que coincidan con esta búsqueda.'
+                        : 'No hay carreras oficiales publicadas por el momento.',
+                  ),
+                ),
+                TextButton(
+                  onPressed: _masterLoading ? null : () => _loadMasterEvents(),
+                  child: Text(
+                    translations.translate(
+                      'common.retry',
+                      fallback: 'Actualizar',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -202,25 +256,33 @@ class _DiscoverPageState extends State<DiscoverPage> {
             ),
           ),
         ),
-        ...events.map((event) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _MasterEventCard(
-                event: event,
-                loading: _cloningMasterIds.contains(event.eventId),
-                onClone: () => _cloneMasterEvent(context, event),
-              ),
-            )),
+        ...events.map(
+          (event) => Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: _MasterEventCard(
+              event: event,
+              loading: _cloningMasterIds.contains(event.eventId),
+              onClone: () => _cloneMasterEvent(context, event),
+            ),
+          ),
+        ),
         if (_masterCursor != null)
           Center(
             child: TextButton(
               onPressed: _masterLoading
                   ? null
                   : () => _loadMasterEvents(loadMore: true),
-              child: Text(_masterLoading
-                  ? translations.translate('common.loading',
-                      fallback: 'Cargando...')
-                  : translations.translate('discover.load_more',
-                      fallback: 'Ver más')),
+              child: Text(
+                _masterLoading
+                    ? translations.translate(
+                        'common.loading',
+                        fallback: 'Cargando...',
+                      )
+                    : translations.translate(
+                        'discover.load_more',
+                        fallback: 'Ver más',
+                      ),
+              ),
             ),
           ),
       ],
@@ -238,22 +300,26 @@ class _DiscoverPageState extends State<DiscoverPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         context.read<TranslationsService>().ensurePageTranslations(
-              page: 'discover',
-              requiredKeys: _discoverRequiredKeys,
-            );
+          page: 'discover',
+          requiredKeys: _discoverRequiredKeys,
+        );
       });
     }
     final q = _searchController.text.trim().toLowerCase();
     final items = ctrl.templates;
-    final filtered = items.where((t) {
-      if (q.isEmpty) return true;
-      return t.name.toLowerCase().contains(q);
-    }).toList(growable: false);
-    final filteredMasters = _masterEvents.where((event) {
-      if (q.isEmpty) return true;
-      return event.title.toLowerCase().contains(q) ||
-          event.location.toLowerCase().contains(q);
-    }).toList(growable: false);
+    final filtered = items
+        .where((t) {
+          if (q.isEmpty) return true;
+          return t.name.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
+    final filteredMasters = _masterEvents
+        .where((event) {
+          if (q.isEmpty) return true;
+          return event.title.toLowerCase().contains(q) ||
+              event.location.toLowerCase().contains(q);
+        })
+        .toList(growable: false);
 
     return Scaffold(
       backgroundColor: OnesColors.surfaceWarm,
@@ -300,14 +366,14 @@ class _DiscoverPageState extends State<DiscoverPage> {
                 ),
               )
             else ...[
-              if (filtered.isEmpty)
+              if (filtered.isEmpty && q.isNotEmpty)
                 OnesCard(
                   child: Text(
                     '${t.translate('discover.no_templates_found_for')} "$q".',
                     style: TextStyle(color: OnesColors.black.withOpacity(0.6)),
                   ),
                 )
-              else
+              else if (filtered.isNotEmpty)
                 ...filtered.map(
                   (t) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -368,8 +434,9 @@ class _MasterEventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.watch<TranslationsService>();
-    final date = MaterialLocalizations.of(context)
-        .formatMediumDate(event.startAt.toLocal());
+    final date = MaterialLocalizations.of(
+      context,
+    ).formatMediumDate(event.startAt.toLocal());
     return OnesCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -417,10 +484,7 @@ class _MasterEventCard extends StatelessWidget {
             spacing: 14,
             runSpacing: 8,
             children: [
-              _MasterEventFact(
-                icon: Icons.calendar_today,
-                text: date,
-              ),
+              _MasterEventFact(icon: Icons.calendar_today, text: date),
               _MasterEventFact(
                 icon: Icons.place_outlined,
                 text: event.location,
@@ -436,8 +500,10 @@ class _MasterEventCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const Icon(Icons.local_offer_outlined,
-                    color: OnesColors.purpleDark),
+                const Icon(
+                  Icons.local_offer_outlined,
+                  color: OnesColors.purpleDark,
+                ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -466,10 +532,12 @@ class _MasterEventCard extends StatelessWidget {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.add),
-              label: Text(t.translate(
-                'discover.create_private_event',
-                fallback: 'Crear mi evento privado',
-              )),
+              label: Text(
+                t.translate(
+                  'discover.create_private_event',
+                  fallback: 'Crear mi evento privado',
+                ),
+              ),
             ),
           ),
         ],
@@ -548,11 +616,14 @@ class _TemplateCard extends StatelessWidget {
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: OnesColors.green.withOpacity(0.25),
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(12)),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
                         ),
                         child: Text(
                           t.translate('discover.public'),
@@ -647,12 +718,14 @@ class _TemplateDetailsSheet extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               _InfoRow(
-                  label: t.translate('discover.status_label'),
-                  value: template.status),
+                label: t.translate('discover.status_label'),
+                value: template.status,
+              ),
               _InfoRow(
-                  label: t.translate('discover.frames_label'),
-                  value:
-                      '${template.frameIds.length} frame${template.frameIds.length == 1 ? '' : 's'}'),
+                label: t.translate('discover.frames_label'),
+                value:
+                    '${template.frameIds.length} frame${template.frameIds.length == 1 ? '' : 's'}',
+              ),
               const SizedBox(height: 12),
               if (template.frames.isNotEmpty)
                 Column(
@@ -687,7 +760,8 @@ class _TemplateDetailsSheet extends StatelessWidget {
                                     aspectRatio: 9 / 16,
                                     child: ClipRRect(
                                       borderRadius: const BorderRadius.all(
-                                          Radius.circular(12)),
+                                        Radius.circular(12),
+                                      ),
                                       child: Image.network(
                                         f.verticalUrl!,
                                         fit: BoxFit.cover,
@@ -703,7 +777,8 @@ class _TemplateDetailsSheet extends StatelessWidget {
                                     aspectRatio: 16 / 9,
                                     child: ClipRRect(
                                       borderRadius: const BorderRadius.all(
-                                          Radius.circular(12)),
+                                        Radius.circular(12),
+                                      ),
                                       child: Image.network(
                                         f.horizontalUrl!,
                                         fit: BoxFit.cover,
@@ -732,8 +807,9 @@ class _TemplateDetailsSheet extends StatelessWidget {
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: const RoundedRectangleBorder(
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(12)),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
                         ),
                       ),
                       child: Text(t.translate('discover.not_now')),
@@ -748,8 +824,9 @@ class _TemplateDetailsSheet extends StatelessWidget {
                         foregroundColor: OnesColors.white,
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         shape: const RoundedRectangleBorder(
-                          borderRadius:
-                              const BorderRadius.all(Radius.circular(12)),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(12),
+                          ),
                         ),
                       ),
                       child: Text(

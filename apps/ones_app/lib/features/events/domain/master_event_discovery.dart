@@ -8,7 +8,7 @@ class MasterEventDiscoveryItem {
   final String packageName;
   final String packagePrice;
   final String packageCurrency;
-  final DateTime salesCloseAt;
+  final DateTime? salesCloseAt;
 
   const MasterEventDiscoveryItem({
     required this.eventId,
@@ -20,12 +20,22 @@ class MasterEventDiscoveryItem {
     required this.packageName,
     required this.packagePrice,
     required this.packageCurrency,
-    required this.salesCloseAt,
+    this.salesCloseAt,
   });
 
   factory MasterEventDiscoveryItem.fromJson(Map<String, dynamic> json) {
     DateTime date(String key) {
       final value = DateTime.tryParse(json[key] as String? ?? '');
+      if (value == null) {
+        throw FormatException('Invalid Master Event date: $key');
+      }
+      return value;
+    }
+
+    DateTime? optionalDate(String key) {
+      final rawValue = json[key] as String?;
+      if (rawValue == null || rawValue.isEmpty) return null;
+      final value = DateTime.tryParse(rawValue);
       if (value == null) {
         throw FormatException('Invalid Master Event date: $key');
       }
@@ -42,7 +52,7 @@ class MasterEventDiscoveryItem {
       packageName: json['packageName'] as String? ?? '',
       packagePrice: json['packagePrice'] as String? ?? '',
       packageCurrency: json['packageCurrency'] as String? ?? '',
-      salesCloseAt: date('salesCloseAt'),
+      salesCloseAt: optionalDate('salesCloseAt'),
     );
   }
 }
