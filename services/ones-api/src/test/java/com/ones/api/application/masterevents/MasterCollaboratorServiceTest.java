@@ -18,9 +18,11 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 import com.ones.api.application.events.ports.EventsRepository;
+import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.masterevents.ports.MasterCollaboratorsRepository;
 import com.ones.api.application.users.ports.UsersRepository;
 import com.ones.api.domain.events.Event;
+import com.ones.api.domain.invitations.Invitation;
 import com.ones.api.domain.masterevents.MasterAuditEntry;
 import com.ones.api.domain.users.User;
 
@@ -33,12 +35,15 @@ class MasterCollaboratorServiceTest {
         EventsRepository events = mock(EventsRepository.class);
         UsersRepository users = mock(UsersRepository.class);
         MasterCollaboratorsRepository collaborators = mock(MasterCollaboratorsRepository.class);
+        InvitationsRepository invitations = mock(InvitationsRepository.class);
         when(events.findById("master-1")).thenReturn(Optional.of(master()));
         when(users.findByEmailIndexed("photographer@example.com"))
                 .thenReturn(Optional.of(user(User.STATUS_ACTIVE)));
+        when(invitations.findByInviteeEmailAndEventId("photographer@example.com", "master-1"))
+                .thenReturn(Optional.empty());
 
         MasterCollaboratorService service = new MasterCollaboratorService(
-                events, users, collaborators, Clock.fixed(NOW, ZoneOffset.UTC));
+                events, users, collaborators, invitations, Clock.fixed(NOW, ZoneOffset.UTC));
 
         var result = service.assignPhotographerByEmail(
                 "admin-1", "admin@ones.events", "master-1", " Photographer@Example.com ");
@@ -48,7 +53,13 @@ class MasterCollaboratorServiceTest {
         assertEquals("PHOTOGRAPHER", result.role());
         verify(users).findByEmailIndexed("photographer@example.com");
         verify(collaborators).assignPhotographer(
-                eq("master-1"), eq("photographer-1"), eq(NOW), any(MasterAuditEntry.class));
+                eq("master-1"), eq("photographer-1"), eq(NOW), any(MasterAuditEntry.class),
+                org.mockito.ArgumentMatchers.argThat(invitation ->
+                invitation.getEventId().equals("master-1")
+                        && invitation.getInviteeEmail().equals("photographer@example.com")
+                        && invitation.getInviteeUserId().equals("photographer-1")
+                        && invitation.getStatus() == Invitation.Status.accepted));
+        verify(invitations, never()).upsert(any());
     }
 
     @Test
@@ -56,13 +67,14 @@ class MasterCollaboratorServiceTest {
         EventsRepository events = mock(EventsRepository.class);
         UsersRepository users = mock(UsersRepository.class);
         MasterCollaboratorsRepository collaborators = mock(MasterCollaboratorsRepository.class);
+        InvitationsRepository invitations = mock(InvitationsRepository.class);
         when(events.findById("master-1")).thenReturn(Optional.of(master()));
         when(users.findByEmailIndexed("missing@example.com")).thenReturn(Optional.empty());
         when(users.findByEmailIndexed("inactive@example.com"))
                 .thenReturn(Optional.of(user(User.STATUS_DISABLED)));
 
         MasterCollaboratorService service = new MasterCollaboratorService(
-                events, users, collaborators, Clock.fixed(NOW, ZoneOffset.UTC));
+                events, users, collaborators, invitations, Clock.fixed(NOW, ZoneOffset.UTC));
 
         assertThrows(MasterEventValidationException.class, () ->
                 service.assignPhotographerByEmail(
@@ -73,6 +85,27 @@ class MasterCollaboratorServiceTest {
 
         verify(collaborators, never()).assignPhotographer(
                 eq("master-1"), any(), any(), any());
+        verify(invitations, never()).upsert(any());
+    }
+
+    @Test
+    void revokingPhotographerRemovesAcceptedGuestMembership() {
+        EventsRepository events = mock(EventsRepository.class);
+        UsersRepository users = mock(UsersRepository.class);
+        MasterCollaboratorsRepository collaborators = mock(MasterCollaboratorsRepository.class);
+        InvitationsRepository invitations = mock(InvitationsRepository.class);
+        when(events.findById("master-1")).thenReturn(Optional.of(master()));
+        when(users.findById("photographer-1")).thenReturn(Optional.of(user(User.STATUS_ACTIVE)));
+
+        MasterCollaboratorService service = new MasterCollaboratorService(
+                events, users, collaborators, invitations, Clock.fixed(NOW, ZoneOffset.UTC));
+
+        service.revokePhotographer("admin-1", "admin@ones.events", "master-1", "photographer-1");
+
+        verify(collaborators).revoke(
+                eq("master-1"), eq("photographer-1"), any(MasterAuditEntry.class),
+                eq("photographer@example.com"));
+        verify(invitations, never()).delete(any(), any());
     }
 
     private static Event master() {

@@ -8,6 +8,7 @@ import 'package:ones_app/features/events/presentation/discover_templates_control
 import 'package:ones_app/features/events/domain/master_event_discovery.dart';
 import 'package:ones_app/features/events/presentation/pages/create_event_page.dart';
 import 'package:ones_app/features/events/presentation/pages/discover_page.dart';
+import 'package:ones_app/features/events/presentation/pages/event_detail_page.dart';
 import 'package:ones_app/features/events/presentation/pages/home_shell_page.dart';
 import 'package:ones_app/features/collections/domain/collection.dart';
 import 'package:ones_app/features/collections/presentation/collections_controller.dart';
@@ -142,8 +143,56 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(DiscoverPage), findsOneWidget);
+    expect(
+      find.text('discover.master_events_title'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('discover.no_published_master_events'),
+      findsOneWidget,
+    );
+    expect(find.text('discover.no_templates_found_for'), findsNothing);
     expect(find.byKey(TutorialKeys.homeFabCreate), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Discovery muestra la carrera oficial y permite crear el clon', (
+    tester,
+  ) async {
+    final events = await _pumpHomeShellPage(
+      tester,
+      masterEvents: MasterEventsPage(items: [
+        MasterEventDiscoveryItem(
+          eventId: 'master-1',
+          title: 'Carrera de prueba',
+          description: 'Carrera oficial',
+          location: 'Bogota',
+          startAt: DateTime.utc(2026, 8, 1, 10),
+          endAt: DateTime.utc(2026, 8, 1, 12),
+          packageName: 'Paquete oficial',
+          packagePrice: '25000',
+          packageCurrency: 'COP',
+        ),
+      ]),
+    );
+    when(() => events.createMasterClone(
+          'master-1',
+          idempotencyKey: any(named: 'idempotencyKey'),
+        )).thenAnswer((_) async => 'clone-1');
+
+    await tester.tap(find.byKey(TutorialKeys.homeTabDiscovery));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Carrera de prueba'), findsOneWidget);
+    expect(find.text('discover.create_private_event'), findsOneWidget);
+    await tester.tap(find.text('discover.create_private_event'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('clone destination'), findsOneWidget);
+    verify(() => events.createMasterClone(
+          'master-1',
+          idempotencyKey: any(named: 'idempotencyKey'),
+        )).called(1);
   });
 
   testWidgets('header is shared and fixed above collection and event tabs', (
@@ -170,7 +219,10 @@ void main() {
   });
 }
 
-Future<void> _pumpHomeShellPage(WidgetTester tester) async {
+Future<_Events> _pumpHomeShellPage(
+  WidgetTester tester, {
+  MasterEventsPage? masterEvents,
+}) async {
   final events = _Events();
   final discoverTemplates = _DiscoverTemplates();
   final invitations = _Invitations();
@@ -184,7 +236,7 @@ Future<void> _pumpHomeShellPage(WidgetTester tester) async {
       limit: any(named: 'limit'),
       cursor: any(named: 'cursor'),
     ),
-  ).thenAnswer((_) async => const MasterEventsPage(items: []));
+  ).thenAnswer((_) async => masterEvents ?? const MasterEventsPage(items: []));
   when(() => discoverTemplates.templates).thenReturn([]);
   when(() => discoverTemplates.loading).thenReturn(false);
   when(() => discoverTemplates.error).thenReturn(null);
@@ -223,9 +275,12 @@ Future<void> _pumpHomeShellPage(WidgetTester tester) async {
         routes: {
           CreateEventPage.routeName: (_) =>
               const Scaffold(body: Text('create event destination')),
+          EventDetailPage.routeName: (_) =>
+              const Scaffold(body: Text('clone destination')),
         },
       ),
     ),
   );
   await tester.pump();
+  return events;
 }
