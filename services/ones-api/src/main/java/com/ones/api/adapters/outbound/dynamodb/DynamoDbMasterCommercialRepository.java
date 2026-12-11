@@ -548,7 +548,7 @@ public class DynamoDbMasterCommercialRepository implements MasterCommercialRepos
                 s(item, "packageCurrency"),
                 Instant.parse(s(item, "createdAt")),
                 Instant.parse(s(item, "updatedAt")),
-                Long.parseLong(s(item, "revision")),
+                Long.parseLong(item.get("revision").n()),
                 nullableS(item, "rejectionReason"),
                 s(item, "idempotencyFingerprint"));
     }
