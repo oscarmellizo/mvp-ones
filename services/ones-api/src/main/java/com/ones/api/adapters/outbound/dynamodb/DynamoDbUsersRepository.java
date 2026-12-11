@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -46,6 +47,7 @@ public class DynamoDbUsersRepository implements UsersRepository {
     private final DynamoDbTable<DynamoUserItem> table;
     private final Counter scanFallbackCounter;
     private final Timer batchProfileLookupTimer;
+    private final Timer indexedEmailLookupTimer;
     private final boolean failOnScanFallback;
 
     public DynamoDbUsersRepository(
@@ -61,6 +63,9 @@ public class DynamoDbUsersRepository implements UsersRepository {
                 .tag("operation", "findByEmail")
                 .register(meterRegistry);
         this.batchProfileLookupTimer = Timer.builder("ones.users.profile_batch_lookup")
+                .tag("repository", "users")
+                .register(meterRegistry);
+        this.indexedEmailLookupTimer = Timer.builder("ones.users.email_index_lookup")
                 .tag("repository", "users")
                 .register(meterRegistry);
         this.failOnScanFallback = failOnScanFallback;
@@ -140,6 +145,33 @@ public class DynamoDbUsersRepository implements UsersRepository {
                 .stream()
                 .findFirst()
                 .map(DynamoDbUsersRepository::toDomain);
+    }
+
+    @Override
+    public Optional<User> findByEmailIndexed(String email) {
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+
+        long startedAt = System.nanoTime();
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        try {
+            DynamoDbIndex<DynamoUserItem> index = table.index("byEmail");
+            QueryEnhancedRequest request = QueryEnhancedRequest.builder()
+                    .queryConditional(QueryConditional.keyEqualTo(
+                            Key.builder().partitionValue(normalizedEmail).build()))
+                    .limit(1)
+                    .build();
+
+            for (var page : index.query(request)) {
+                for (var item : page.items()) {
+                    return Optional.of(toDomain(item));
+                }
+            }
+            return Optional.empty();
+        } finally {
+            indexedEmailLookupTimer.record(Duration.ofNanos(System.nanoTime() - startedAt));
+        }
     }
 
     @Override

@@ -18,35 +18,35 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
   String? _idToken;
 
   EventsApiRepository(OnesApiFactory apiFactory)
-      : _defaultApi =
-            ((idToken) => apiFactory.create(idToken: idToken).getDefaultApi()),
-        _apiFactory = apiFactory,
-        _testDio = null;
+    : _defaultApi = ((idToken) =>
+          apiFactory.create(idToken: idToken).getDefaultApi()),
+      _apiFactory = apiFactory,
+      _testDio = null;
 
   EventsApiRepository.forTesting(
-      api.DefaultApi Function(String? idToken) defaultApiFactory)
-      : _defaultApi = defaultApiFactory,
-        _apiFactory = OnesApiFactory(
-          const AppConfig(
-            env: 'test',
-            apiBaseUrl: 'http://localhost:0',
-            googleWebClientId: '',
-            photosWsUrl: null,
-          ),
+    api.DefaultApi Function(String? idToken) defaultApiFactory,
+  ) : _defaultApi = defaultApiFactory,
+      _apiFactory = OnesApiFactory(
+        const AppConfig(
+          env: 'test',
+          apiBaseUrl: 'http://localhost:0',
+          googleWebClientId: '',
+          photosWsUrl: null,
         ),
-        _testDio = null;
+      ),
+      _testDio = null;
 
   EventsApiRepository.forTestingWithDio(Dio dio)
-      : _defaultApi = _unavailableDefaultApi,
-        _apiFactory = OnesApiFactory(
-          const AppConfig(
-            env: 'test',
-            apiBaseUrl: 'http://localhost:0',
-            googleWebClientId: '',
-            photosWsUrl: null,
-          ),
+    : _defaultApi = _unavailableDefaultApi,
+      _apiFactory = OnesApiFactory(
+        const AppConfig(
+          env: 'test',
+          apiBaseUrl: 'http://localhost:0',
+          googleWebClientId: '',
+          photosWsUrl: null,
         ),
-        _testDio = dio;
+      ),
+      _testDio = dio;
 
   static api.DefaultApi _unavailableDefaultApi(String? _) {
     throw StateError('Default API is not configured');
@@ -64,11 +64,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -95,11 +91,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -126,11 +118,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -169,9 +157,11 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return MasterEventsPage(
       items: rawItems
           .whereType<Map>()
-          .map((item) => MasterEventDiscoveryItem.fromJson(
-                Map<String, dynamic>.from(item),
-              ))
+          .map(
+            (item) => MasterEventDiscoveryItem.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          )
           .toList(growable: false),
       nextCursor: data['nextCursor'] as String?,
     );
@@ -190,11 +180,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
         headers: {'Idempotency-Key': idempotencyKey},
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -233,11 +219,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -289,10 +271,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
     final response = await dio.get(
       '/v1/events/${Uri.encodeComponent(cloneEventId)}/master-package-requests',
-      queryParameters: {
-        'limit': limit,
-        if (cursor != null) 'cursor': cursor,
-      },
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
       options: _secureOptions(),
     );
     if (response.data is! Map) {
@@ -302,9 +281,10 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return MasterPackageRequestsPage(
       items: (data['items'] as List<dynamic>)
           .whereType<Map>()
-          .map((item) => MasterPackageRequest.fromJson(
-                Map<String, dynamic>.from(item),
-              ))
+          .map(
+            (item) =>
+                MasterPackageRequest.fromJson(Map<String, dynamic>.from(item)),
+          )
           .toList(growable: false),
       nextCursor: data['nextCursor'] as String?,
     );
@@ -355,9 +335,10 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return MasterPackageRequestsPage(
       items: (data['items'] as List<dynamic>)
           .whereType<Map>()
-          .map((item) => MasterPackageRequest.fromJson(
-                Map<String, dynamic>.from(item),
-              ))
+          .map(
+            (item) =>
+                MasterPackageRequest.fromJson(Map<String, dynamic>.from(item)),
+          )
           .toList(growable: false),
       nextCursor: data['nextCursor'] as String?,
     );
@@ -375,10 +356,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     final action = approve ? 'approve' : 'reject';
     final response = await dio.post(
       '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/package-requests/${Uri.encodeComponent(requestId)}/$action',
-      data: {
-        'revision': revision,
-        if (!approve) 'reason': rejectionReason,
-      },
+      data: {'revision': revision, if (!approve) 'reason': rejectionReason},
       options: _secureOptions(),
     );
     if (response.data is! Map) {
@@ -421,9 +399,10 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return MasterAuditPage(
       items: (data['items'] as List<dynamic>)
           .whereType<Map>()
-          .map((item) => MasterAuditEntry.fromJson(
-                Map<String, dynamic>.from(item),
-              ))
+          .map(
+            (item) =>
+                MasterAuditEntry.fromJson(Map<String, dynamic>.from(item)),
+          )
           .toList(growable: false),
       nextCursor: data['nextCursor'] as String?,
     );
@@ -453,9 +432,10 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return MasterBibDetectionsPage(
       items: (data['items'] as List<dynamic>)
           .whereType<Map>()
-          .map((item) => MasterBibDetection.fromJson(
-                Map<String, dynamic>.from(item),
-              ))
+          .map(
+            (item) =>
+                MasterBibDetection.fromJson(Map<String, dynamic>.from(item)),
+          )
           .toList(growable: false),
       nextCursor: data['nextCursor'] as String?,
     );
@@ -492,10 +472,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
     final response = await dio.post(
       '/v1/admin/master-events/${Uri.encodeComponent(masterEventId)}/photo-analysis/backfill',
-      queryParameters: {
-        'limit': limit,
-        if (cursor != null) 'cursor': cursor,
-      },
+      queryParameters: {'limit': limit, if (cursor != null) 'cursor': cursor},
       options: _secureOptions(),
     );
     if (response.data is! Map) {
@@ -524,20 +501,22 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     }
     return (response.data as List)
         .whereType<Map>()
-        .map((item) => MasterCollaborator.fromJson(
-              Map<String, dynamic>.from(item),
-            ))
+        .map(
+          (item) =>
+              MasterCollaborator.fromJson(Map<String, dynamic>.from(item)),
+        )
         .toList(growable: false);
   }
 
   @override
   Future<MasterCollaborator> assignMasterPhotographer({
     required String eventId,
-    required String userId,
+    required String email,
   }) async {
     final dio = _testDio ?? _apiFactory.create(idToken: _idToken).dio;
     final response = await dio.put(
-      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}/collaborators/${Uri.encodeComponent(userId)}',
+      '/v1/admin/master-events/${Uri.encodeComponent(eventId)}/collaborators/by-email',
+      data: {'email': email},
       options: _secureOptions(),
     );
     if (response.data is! Map) {
@@ -561,17 +540,13 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
   }
 
   Options _secureOptions({Map<String, dynamic>? headers}) => Options(
-        headers: headers,
-        extra: {
-          'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
-          ],
-        },
-      );
+    headers: headers,
+    extra: {
+      'secure': [
+        {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
+      ],
+    },
+  );
 
   @override
   Future<Event> getEvent(String id) async {
@@ -581,11 +556,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -617,11 +588,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -638,21 +605,17 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
 
   @override
   Future<EventInviteLink> setInviteLinkEnabled(
-      String eventId, bool enabled) async {
+    String eventId,
+    bool enabled,
+  ) async {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     final res = await dio.put(
       '/v1/events/$eventId/invite-link',
-      data: <String, dynamic>{
-        'enabled': enabled,
-      },
+      data: <String, dynamic>{'enabled': enabled},
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -670,13 +633,13 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
 
   @override
   Future<EventInviteLinkPreview> previewInviteLink(
-      String eventId, String sig) async {
+    String eventId,
+    String sig,
+  ) async {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     final res = await dio.get(
       '/v1/events/$eventId/invite-link/preview',
-      queryParameters: {
-        'sig': sig,
-      },
+      queryParameters: {'sig': sig},
     );
     final data = res.data;
     if (data is! Map<String, dynamic>) {
@@ -698,17 +661,11 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     await dio.post(
       '/v1/events/$eventId/invite-link/accept',
-      queryParameters: {
-        'sig': sig,
-      },
+      queryParameters: {'sig': sig},
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -718,7 +675,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
   @override
   Future<List<EventGuest>> listEventGuests(String eventId) async {
     print(
-        '🔍 listEventGuests: eventId=$eventId, Token available=${_idToken != null && _idToken!.isNotEmpty}');
+      '🔍 listEventGuests: eventId=$eventId, Token available=${_idToken != null && _idToken!.isNotEmpty}',
+    );
     if (_idToken == null || _idToken!.isEmpty) {
       print('❌ listEventGuests: No token available, returning empty list');
       return const <EventGuest>[];
@@ -727,7 +685,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     try {
       final token = await _ensureFreshToken();
       print(
-          '🔍 listEventGuests: Calling API with token=${token != null && token.isNotEmpty}');
+        '🔍 listEventGuests: Calling API with token=${token != null && token.isNotEmpty}',
+      );
       final response = await _defaultApi(token).listEventGuests(id: eventId);
       final BuiltList<api.Guest>? items = response.data;
       final count = items?.length ?? 0;
@@ -771,14 +730,19 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     return _listEventGuestsV2WithRetry(eventId, maxRetries: 2);
   }
 
-  Future<List<EventGuest>> _listEventGuestsV2WithRetry(String eventId,
-      {int maxRetries = 2, int attempt = 0}) async {
+  Future<List<EventGuest>> _listEventGuestsV2WithRetry(
+    String eventId, {
+    int maxRetries = 2,
+    int attempt = 0,
+  }) async {
     print(
-        '🔍 listEventGuestsV2: Attempt ${attempt + 1}/$maxRetries, Token available=${_idToken != null && _idToken!.isNotEmpty}');
+      '🔍 listEventGuestsV2: Attempt ${attempt + 1}/$maxRetries, Token available=${_idToken != null && _idToken!.isNotEmpty}',
+    );
 
     if (_idToken == null || _idToken!.isEmpty) {
       print(
-          '❌ listEventGuestsV2: No token available, falling back to listEventGuests');
+        '❌ listEventGuestsV2: No token available, falling back to listEventGuests',
+      );
       return listEventGuests(eventId);
     }
 
@@ -788,7 +752,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       final BuiltList<api.GuestV2>? items = response.data;
       final guestCount = items?.length ?? 0;
       print(
-          '✅ listEventGuestsV2: Successfully loaded $guestCount guests on attempt ${attempt + 1}');
+        '✅ listEventGuestsV2: Successfully loaded $guestCount guests on attempt ${attempt + 1}',
+      );
       return (items?.toList() ?? const <api.GuestV2>[])
           .map(
             (g) => EventGuest(
@@ -810,24 +775,31 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       if (attempt < maxRetries && e.toString().contains('401')) {
         print('🔄 listEventGuestsV2: Retrying after 500ms delay...');
         await Future.delayed(const Duration(milliseconds: 500));
-        return _listEventGuestsV2WithRetry(eventId,
-            maxRetries: maxRetries, attempt: attempt + 1);
+        return _listEventGuestsV2WithRetry(
+          eventId,
+          maxRetries: maxRetries,
+          attempt: attempt + 1,
+        );
       }
 
       print(
-          '⚠️ listEventGuestsV2: Max retries reached, falling back to listEventGuests');
+        '⚠️ listEventGuestsV2: Max retries reached, falling back to listEventGuests',
+      );
       return listEventGuests(eventId);
     }
   }
 
   @override
   Future<List<EventGuest>> inviteEventGuests(
-      String eventId, List<String> inviteeEmails) async {
+    String eventId,
+    List<String> inviteeEmails,
+  ) async {
     final req = api.InviteEventGuestsRequest(
       (b) => b..inviteeEmails.replace(inviteeEmails),
     );
-    final response = await _defaultApi(_idToken)
-        .inviteEventGuests(id: eventId, inviteEventGuestsRequest: req);
+    final response = await _defaultApi(
+      _idToken,
+    ).inviteEventGuests(id: eventId, inviteEventGuestsRequest: req);
     final BuiltList<api.Guest>? items = response.data;
     return (items?.toList() ?? const <api.Guest>[])
         .map(
@@ -851,11 +823,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -904,11 +872,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -951,11 +915,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       options: Options(
         extra: {
           'secure': [
-            {
-              'type': 'http',
-              'scheme': 'bearer',
-              'name': 'bearerAuth',
-            }
+            {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
           ],
         },
       ),
@@ -970,16 +930,15 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
   @override
   Future<void> deleteEvent(String eventId) async {
     try {
-      await _apiFactory.create(idToken: _idToken).dio.delete(
+      await _apiFactory
+          .create(idToken: _idToken)
+          .dio
+          .delete(
             '/v1/events/$eventId',
             options: Options(
               extra: {
                 'secure': [
-                  {
-                    'type': 'http',
-                    'scheme': 'bearer',
-                    'name': 'bearerAuth',
-                  }
+                  {'type': 'http', 'scheme': 'bearer', 'name': 'bearerAuth'},
                 ],
               },
             ),
@@ -1011,7 +970,8 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       coverKey: data['coverKey'] as String?,
       allowGuestInvites: (data['allowGuestInvites'] as bool?) ?? true,
       inviteLinkEnabled: (data['inviteLinkEnabled'] as bool?) ?? true,
-      frameIds: (data['frameIds'] as List?)
+      frameIds:
+          (data['frameIds'] as List?)
               ?.map((e) => e.toString())
               .toList(growable: false) ??
           const <String>[],

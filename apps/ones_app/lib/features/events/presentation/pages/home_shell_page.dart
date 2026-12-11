@@ -10,6 +10,7 @@ import '../../../tutorial/presentation/tutorial_store.dart';
 import '../../../../core/i18n/translations_service.dart';
 import '../../../../core/ui/ones_colors.dart';
 import 'create_event_page.dart';
+import 'discover_page.dart';
 import 'events_list_page.dart';
 import 'galleries_page.dart';
 import 'profile_page.dart';
@@ -80,6 +81,7 @@ class _HomeShellPageState extends State<HomeShellPage> {
 
   static const Set<String> _homeRequiredKeys = {
     'nav.home',
+    'nav.discovery',
     'nav.galleries',
     'nav.profile',
     'home.search_events',
@@ -96,9 +98,9 @@ class _HomeShellPageState extends State<HomeShellPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<TranslationsService>().ensurePageTranslations(
-            page: 'home',
-            requiredKeys: _homeRequiredKeys,
-          );
+        page: 'home',
+        requiredKeys: _homeRequiredKeys,
+      );
       unawaited(context.read<InvitationsController>().refresh());
       // Autodisparo en primer arranque (sin i18n, sólo español)
       () async {
@@ -126,9 +128,9 @@ class _HomeShellPageState extends State<HomeShellPage> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         context.read<TranslationsService>().ensurePageTranslations(
-              page: 'home',
-              requiredKeys: _homeRequiredKeys,
-            );
+          page: 'home',
+          requiredKeys: _homeRequiredKeys,
+        );
       });
     }
 
@@ -139,17 +141,17 @@ class _HomeShellPageState extends State<HomeShellPage> {
         onSelect: (dest) {
           Navigator.of(context).pop();
           if (dest == _DrawerDest.perfil) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ProfilePage()),
-            );
+            Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ProfilePage()));
           } else if (dest == _DrawerDest.cuenta) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AccountPage()),
-            );
+            Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const AccountPage()));
           } else if (dest == _DrawerDest.acercaDe) {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AboutPage()),
-            );
+            Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const AboutPage()));
           }
         },
       ),
@@ -182,6 +184,8 @@ class _HomeShellPageState extends State<HomeShellPage> {
                 ),
               ],
             )
+          else if (_index == 1)
+            const DiscoverPage()
           else
             const GalleriesPage(),
           Positioned.fill(
@@ -205,109 +209,115 @@ class _HomeShellPageState extends State<HomeShellPage> {
           ),
         ],
       ),
-      floatingActionButton: AnimatedSize(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        alignment: Alignment.bottomRight,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (_isFabMenuExpanded && _index == 0 && _homeTabIndex == 0) ...[
-              _buildFabMenuAction(
-                animationIndex: 0,
-                icon: Icons.collections_bookmark_outlined,
-                label: translationsService.translate(
-                  'collections.create',
-                  fallback: 'Crear colección',
-                ),
-                onTap: () {
-                  setState(() => _isFabMenuExpanded = false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const CreateCollectionPage(),
+      floatingActionButton: _index == 1
+          ? null
+          : AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              alignment: Alignment.bottomRight,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (_isFabMenuExpanded &&
+                      _index == 0 &&
+                      _homeTabIndex == 0) ...[
+                    _buildFabMenuAction(
+                      animationIndex: 0,
+                      icon: Icons.collections_bookmark_outlined,
+                      label: translationsService.translate(
+                        'collections.create',
+                        fallback: 'Crear colección',
+                      ),
+                      onTap: () {
+                        setState(() => _isFabMenuExpanded = false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CreateCollectionPage(),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-              _buildFabMenuAction(
-                animationIndex: 1,
-                icon: Icons.qr_code_scanner,
-                label: translationsService.translate(
-                  'collections.scan_qr',
-                  fallback: 'Escanear QR de colección',
-                ),
-                onTap: () {
-                  setState(() => _isFabMenuExpanded = false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const CollectionJoinQrPage(),
+                    _buildFabMenuAction(
+                      animationIndex: 1,
+                      icon: Icons.qr_code_scanner,
+                      label: translationsService.translate(
+                        'collections.scan_qr',
+                        fallback: 'Escanear QR de colección',
+                      ),
+                      onTap: () {
+                        setState(() => _isFabMenuExpanded = false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const CollectionJoinQrPage(),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-            ] else if (_isFabMenuExpanded) ...[
-              _buildFabMenuAction(
-                animationIndex: 0,
-                icon: Icons.event,
-                label: translationsService.translate(
-                  'home.action_create_event',
-                  fallback: 'Crear evento',
-                ),
-                onTap: () {
-                  setState(() => _isFabMenuExpanded = false);
-                  Navigator.of(context).pushNamed(CreateEventPage.routeName);
-                },
-              ),
-              _buildFabMenuAction(
-                animationIndex: 1,
-                icon: Icons.qr_code_scanner,
-                label: translationsService.translate(
-                  'home.action_scan_event_qr',
-                  fallback: 'Escanear QR de evento',
-                ),
-                onTap: () {
-                  setState(() => _isFabMenuExpanded = false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const EventJoinScanPage(),
+                  ] else if (_isFabMenuExpanded) ...[
+                    _buildFabMenuAction(
+                      animationIndex: 0,
+                      icon: Icons.event,
+                      label: translationsService.translate(
+                        'home.action_create_event',
+                        fallback: 'Crear evento',
+                      ),
+                      onTap: () {
+                        setState(() => _isFabMenuExpanded = false);
+                        Navigator.of(
+                          context,
+                        ).pushNamed(CreateEventPage.routeName);
+                      },
                     ),
-                  );
-                },
-              ),
-              _buildFabMenuAction(
-                animationIndex: 2,
-                icon: Icons.dialpad,
-                label: translationsService.translate(
-                  'home.action_enter_event_code',
-                  fallback: 'Ingresar código de evento',
-                ),
-                onTap: () {
-                  setState(() => _isFabMenuExpanded = false);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const EventJoinCodePage(),
+                    _buildFabMenuAction(
+                      animationIndex: 1,
+                      icon: Icons.qr_code_scanner,
+                      label: translationsService.translate(
+                        'home.action_scan_event_qr',
+                        fallback: 'Escanear QR de evento',
+                      ),
+                      onTap: () {
+                        setState(() => _isFabMenuExpanded = false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const EventJoinScanPage(),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
-            ],
-            FloatingActionButton(
-              key: TutorialKeys.homeFabCreate,
-              onPressed: () => setState(
-                () => _isFabMenuExpanded = !_isFabMenuExpanded,
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: Icon(
-                  _isFabMenuExpanded ? Icons.close : Icons.add,
-                  key: ValueKey(_isFabMenuExpanded),
-                ),
+                    _buildFabMenuAction(
+                      animationIndex: 2,
+                      icon: Icons.dialpad,
+                      label: translationsService.translate(
+                        'home.action_enter_event_code',
+                        fallback: 'Ingresar código de evento',
+                      ),
+                      onTap: () {
+                        setState(() => _isFabMenuExpanded = false);
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const EventJoinCodePage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                  FloatingActionButton(
+                    key: TutorialKeys.homeFabCreate,
+                    onPressed: () => setState(
+                      () => _isFabMenuExpanded = !_isFabMenuExpanded,
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: Icon(
+                        _isFabMenuExpanded ? Icons.close : Icons.add,
+                        key: ValueKey(_isFabMenuExpanded),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
           indicatorColor: OnesColors.purpleMid.withOpacity(0.18),
@@ -339,6 +349,15 @@ class _HomeShellPageState extends State<HomeShellPage> {
               icon: const Icon(Icons.home_outlined),
               selectedIcon: const Icon(Icons.home),
               label: translationsService.translate('nav.home'),
+            ),
+            NavigationDestination(
+              key: TutorialKeys.homeTabDiscovery,
+              icon: const Icon(Icons.explore_outlined),
+              selectedIcon: const Icon(Icons.explore),
+              label: translationsService.translate(
+                'nav.discovery',
+                fallback: 'Discovery',
+              ),
             ),
             NavigationDestination(
               key: TutorialKeys.homeTabGalleries,
@@ -376,8 +395,9 @@ class _HomeShellPageState extends State<HomeShellPage> {
           button: true,
           label: label,
           child: ConstrainedBox(
-            constraints:
-                BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width - 32,
+            ),
             child: Material(
               color: Theme.of(context).colorScheme.surface,
               elevation: 6,
@@ -386,8 +406,10 @@ class _HomeShellPageState extends State<HomeShellPage> {
                 onTap: onTap,
                 borderRadius: borderRadius,
                 child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -454,10 +476,7 @@ class _HomeHeader extends StatelessWidget {
           ),
           IconButton(
             key: TutorialKeys.homeBellIcon,
-            tooltip: t.translate(
-              'invitations.title',
-              fallback: 'Invitaciones',
-            ),
+            tooltip: t.translate('invitations.title', fallback: 'Invitaciones'),
             onPressed: onBell,
             icon: Stack(
               clipBehavior: Clip.none,

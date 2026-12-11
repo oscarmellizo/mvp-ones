@@ -1,6 +1,7 @@
 package com.ones.api.adapters.inbound.rest;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -27,6 +28,7 @@ import com.ones.api.application.events.UpdateEventUseCase;
 import com.ones.api.application.events.invitelink.JoinEventByCodeUseCase;
 import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.users.ports.UsersRepository;
+import software.amazon.awssdk.services.dynamodb.model.DynamoDbException;
 
 @WebMvcTest(controllers = EventsController.class)
 @AutoConfigureMockMvc(addFilters = false)
@@ -86,5 +88,27 @@ class ApiExceptionHandlerValidationTest {
                 .andExpect(jsonPath("$.details").isArray())
                 .andExpect(jsonPath("$.details[0].field").exists())
                 .andExpect(jsonPath("$.details[0].message").value(containsString("must")));
+    }
+
+    @Test
+    void dynamodbError_includesAwsRequestIdForDiagnosis() {
+        DynamoDbException exception = org.mockito.Mockito.mock(DynamoDbException.class);
+        org.mockito.Mockito.when(exception.requestId()).thenReturn("aws-request-123");
+
+        var response = new ApiExceptionHandler().dynamodb(exception);
+
+        assertEquals(500, response.getStatusCode().value());
+        assertEquals("aws_dynamodb_error", response.getBody().get("error"));
+        assertEquals("aws-request-123", response.getBody().get("awsRequestId"));
+    }
+
+    @Test
+    void unexpectedError_includesCorrelatableRequestId() {
+        var response = new ApiExceptionHandler().unexpected(new IllegalArgumentException("failure"));
+
+        assertEquals(500, response.getStatusCode().value());
+        assertEquals("internal_error", response.getBody().get("error"));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                response.getHeaders().getFirst("X-Ones-Request-Id").isBlank());
     }
 }

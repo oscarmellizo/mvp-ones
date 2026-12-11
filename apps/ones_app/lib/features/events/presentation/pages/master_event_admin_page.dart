@@ -8,6 +8,7 @@ import '../../domain/event.dart';
 import '../../domain/master_events_repository.dart';
 import '../events_controller.dart';
 import 'master_event_admin_operations.dart';
+import 'master_event_error_text.dart';
 
 class MasterEventAdminPage extends StatefulWidget {
   final Event event;
@@ -25,7 +26,7 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
   late final TextEditingController _currencyController;
   late final TextEditingController _bibMinController;
   late final TextEditingController _bibMaxController;
-  late final TextEditingController _collaboratorUserIdController;
+  late final TextEditingController _collaboratorEmailController;
   List<MasterCollaborator> _collaborators = const [];
   bool _loadingCollaborators = false;
   bool _assigningCollaborator = false;
@@ -40,11 +41,13 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
     _currencyController = TextEditingController(
       text: widget.event.packageCurrency ?? 'COP',
     );
-    _bibMinController =
-        TextEditingController(text: widget.event.bibNumberMin?.toString());
-    _bibMaxController =
-        TextEditingController(text: widget.event.bibNumberMax?.toString());
-    _collaboratorUserIdController = TextEditingController();
+    _bibMinController = TextEditingController(
+      text: widget.event.bibNumberMin?.toString(),
+    );
+    _bibMaxController = TextEditingController(
+      text: widget.event.bibNumberMax?.toString(),
+    );
+    _collaboratorEmailController = TextEditingController();
     _published = widget.event.masterPublished;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && context.read<AuthController>().isAdmin) {
@@ -60,7 +63,7 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
     _currencyController.dispose();
     _bibMinController.dispose();
     _bibMaxController.dispose();
-    _collaboratorUserIdController.dispose();
+    _collaboratorEmailController.dispose();
     super.dispose();
   }
 
@@ -72,33 +75,38 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
           .read<EventsController>()
           .listMasterCollaborators(widget.event.id);
       if (mounted) setState(() => _collaborators = collaborators);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No se pudieron cargar los fotógrafos asignados.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No se pudieron cargar los fotógrafos asignados: '
+            '${masterEventErrorText(error)}',
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _loadingCollaborators = false);
     }
   }
 
   Future<void> _assignPhotographer() async {
-    final userId = _collaboratorUserIdController.text.trim();
-    if (userId.isEmpty || _assigningCollaborator) return;
+    final email = _collaboratorEmailController.text.trim();
+    if (email.isEmpty || _assigningCollaborator) return;
     setState(() => _assigningCollaborator = true);
     try {
       await context.read<EventsController>().assignMasterPhotographer(
-            eventId: widget.event.id,
-            userId: userId,
-          );
+        eventId: widget.event.id,
+        email: email,
+      );
       if (!mounted) return;
-      _collaboratorUserIdController.clear();
+      _collaboratorEmailController.clear();
       await _loadCollaborators();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(masterEventErrorText(error))));
     } finally {
       if (mounted) setState(() => _assigningCollaborator = false);
     }
@@ -107,16 +115,16 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
   Future<void> _revokePhotographer(String userId) async {
     try {
       await context.read<EventsController>().revokeMasterPhotographer(
-            eventId: widget.event.id,
-            userId: userId,
-          );
+        eventId: widget.event.id,
+        userId: userId,
+      );
       if (!mounted) return;
       await _loadCollaborators();
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(masterEventErrorText(error))));
     }
   }
 
@@ -125,21 +133,19 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
     setState(() => _saving = true);
     try {
       await context.read<EventsController>().updateMasterEvent(
-            eventId: widget.event.id,
-            published: _published,
-            packageName: _nameController.text.trim(),
-            packagePrice: _priceController.text.trim(),
-            packageCurrency: _currencyController.text.trim().toUpperCase(),
-            bibNumberMin: int.parse(_bibMinController.text.trim()),
-            bibNumberMax: int.parse(_bibMaxController.text.trim()),
-          );
+        eventId: widget.event.id,
+        published: _published,
+        packageName: _nameController.text.trim(),
+        packagePrice: _priceController.text.trim(),
+        packageCurrency: _currencyController.text.trim().toUpperCase(),
+        bibNumberMin: int.parse(_bibMinController.text.trim()),
+        bibNumberMax: int.parse(_bibMaxController.text.trim()),
+      );
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } catch (error) {
       if (!mounted) return;
-      final message = error is Exception
-          ? error.toString()
-          : 'No se pudo guardar la configuración.';
+      final message = masterEventErrorText(error);
       ScaffoldMessenger.of(context)
         ..clearSnackBars()
         ..showSnackBar(SnackBar(content: Text(message)));
@@ -155,21 +161,25 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
       return Scaffold(
         appBar: AppBar(),
         body: Center(
-          child: Text(translations.translate(
-            'master_event.admin_required',
-            fallback:
-                'Solo el equipo administrador de Ones puede gestionar este evento.',
-          )),
+          child: Text(
+            translations.translate(
+              'master_event.admin_required',
+              fallback:
+                  'Solo el equipo administrador de Ones puede gestionar este evento.',
+            ),
+          ),
         ),
       );
     }
     return Scaffold(
       backgroundColor: OnesColors.surfaceWarm,
       appBar: AppBar(
-        title: Text(translations.translate(
-          'master_event.manage_title',
-          fallback: 'Administrar carrera oficial',
-        )),
+        title: Text(
+          translations.translate(
+            'master_event.manage_title',
+            fallback: 'Administrar carrera oficial',
+          ),
+        ),
       ),
       body: SafeArea(
         child: Form(
@@ -202,8 +212,9 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
               const SizedBox(height: 8),
               TextFormField(
                 controller: _priceController,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 decoration: InputDecoration(
                   labelText: translations.translate(
                     'master_event.package_price',
@@ -235,8 +246,8 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                 ),
                 validator: (value) =>
                     RegExp(r'^[A-Za-z]{3}$').hasMatch(value?.trim() ?? '')
-                        ? null
-                        : 'Ingresa el código de tres letras de una moneda.',
+                    ? null
+                    : 'Ingresa el código de tres letras de una moneda.',
               ),
               Row(
                 children: [
@@ -276,15 +287,19 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                 onChanged: _saving
                     ? null
                     : (value) => setState(() => _published = value),
-                title: Text(translations.translate(
-                  'master_event.publish',
-                  fallback: 'Visible en Discovery',
-                )),
-                subtitle: Text(translations.translate(
-                  'master_event.publish_window',
-                  fallback:
-                      'Puedes vender antes, durante y después; despublicar detiene nuevas solicitudes.',
-                )),
+                title: Text(
+                  translations.translate(
+                    'master_event.publish',
+                    fallback: 'Visible en Discovery',
+                  ),
+                ),
+                subtitle: Text(
+                  translations.translate(
+                    'master_event.publish_window',
+                    fallback:
+                        'Puedes vender antes, durante y después; despublicar detiene nuevas solicitudes.',
+                  ),
+                ),
               ),
               const SizedBox(height: 20),
               Text(
@@ -299,26 +314,33 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(translations.translate(
-                'master_event.photographers_help',
-                fallback: 'La asignación da acceso solo a este evento Máster.',
-              )),
+              Text(
+                translations.translate(
+                  'master_event.photographers_help',
+                  fallback:
+                      'La asignación da acceso solo a este evento Máster.',
+                ),
+              ),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
-                      controller: _collaboratorUserIdController,
+                      controller: _collaboratorEmailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.done,
                       decoration: InputDecoration(
                         labelText: translations.translate(
-                          'master_event.photographer_user_id',
-                          fallback: 'ID de usuario existente',
+                          'master_event.photographer_email',
+                          fallback: 'Correo de usuario Ones',
                         ),
+                        helperText: 'Debe tener una cuenta activa en Ones.',
                       ),
                     ),
                   ),
                   IconButton(
-                    onPressed:
-                        _assigningCollaborator ? null : _assignPhotographer,
+                    onPressed: _assigningCollaborator
+                        ? null
+                        : _assignPhotographer,
                     icon: _assigningCollaborator
                         ? const SizedBox(
                             width: 18,
@@ -334,18 +356,29 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
               else if (_collaborators.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(translations.translate(
-                    'master_event.no_photographers',
-                    fallback: 'Aún no hay fotógrafos asignados.',
-                  )),
+                  child: Text(
+                    translations.translate(
+                      'master_event.no_photographers',
+                      fallback: 'Aún no hay fotógrafos asignados.',
+                    ),
+                  ),
                 )
               else
                 ..._collaborators.map(
                   (collaborator) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.camera_alt_outlined),
-                    title: Text(collaborator.userId),
-                    subtitle: Text(collaborator.role),
+                    title: Text(
+                      (collaborator.displayName?.trim().isNotEmpty ?? false)
+                          ? collaborator.displayName!.trim()
+                          : (collaborator.email ?? collaborator.userId),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (collaborator.email != null) collaborator.email!,
+                        collaborator.role,
+                      ].join(' · '),
+                    ),
                     trailing: IconButton(
                       tooltip: translations.translate(
                         'master_event.revoke_photographer',
@@ -366,10 +399,12 @@ class _MasterEventAdminPageState extends State<MasterEventAdminPage> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(translations.translate(
-                        'common.save',
-                        fallback: 'Guardar',
-                      )),
+                    : Text(
+                        translations.translate(
+                          'common.save',
+                          fallback: 'Guardar',
+                        ),
+                      ),
               ),
             ],
           ),

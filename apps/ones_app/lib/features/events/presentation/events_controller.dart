@@ -60,7 +60,8 @@ class EventsController extends ChangeNotifier {
   void setIdToken(String? token, {String? userId}) {
     if (_idToken == token && _sessionUserId == userId) return;
 
-    final sameUser = token != null &&
+    final sameUser =
+        token != null &&
         token.isNotEmpty &&
         userId != null &&
         userId.isNotEmpty &&
@@ -102,16 +103,15 @@ class EventsController extends ChangeNotifier {
     }
   }
 
-  Future<MasterEventsPage> listMasterEvents({
-    int limit = 20,
-    String? cursor,
-  }) {
+  Future<MasterEventsPage> listMasterEvents({int limit = 20, String? cursor}) {
     final repository = eventsRepository;
     if (repository is! MasterEventsRepository) {
       throw StateError('Master Events Discovery is not available');
     }
-    return (repository as MasterEventsRepository)
-        .listMasterEvents(limit: limit, cursor: cursor);
+    return (repository as MasterEventsRepository).listMasterEvents(
+      limit: limit,
+      cursor: cursor,
+    );
   }
 
   Future<String> createMasterClone(
@@ -123,11 +123,8 @@ class EventsController extends ChangeNotifier {
       throw StateError('Master Event cloning is not available');
     }
     final session = _sessionEpoch;
-    final eventId =
-        await (repository as MasterEventsRepository).createMasterClone(
-      masterEventId,
-      idempotencyKey: idempotencyKey,
-    );
+    final eventId = await (repository as MasterEventsRepository)
+        .createMasterClone(masterEventId, idempotencyKey: idempotencyKey);
     if (session == _sessionEpoch) {
       unawaited(refresh().catchError((_) {}));
     }
@@ -178,11 +175,11 @@ class EventsController extends ChangeNotifier {
     }
     return (repository as MasterEventsRepository)
         .updateMasterPackageRequestBibs(
-      cloneEventId: cloneEventId,
-      requestId: requestId,
-      revision: revision,
-      bibNumbers: bibNumbers,
-    );
+          cloneEventId: cloneEventId,
+          requestId: requestId,
+          revision: revision,
+          bibNumbers: bibNumbers,
+        );
   }
 
   Future<MasterPackageRequestsPage> listAdminMasterPackageRequests(
@@ -197,11 +194,11 @@ class EventsController extends ChangeNotifier {
     }
     return (repository as MasterEventsRepository)
         .listAdminMasterPackageRequests(
-      masterEventId,
-      status: status,
-      limit: limit,
-      cursor: cursor,
-    );
+          masterEventId,
+          status: status,
+          limit: limit,
+          cursor: cursor,
+        );
   }
 
   Future<MasterPackageRequest> transitionMasterPackageRequest({
@@ -217,12 +214,12 @@ class EventsController extends ChangeNotifier {
     }
     return (repository as MasterEventsRepository)
         .transitionMasterPackageRequest(
-      masterEventId: masterEventId,
-      requestId: requestId,
-      revision: revision,
-      approve: approve,
-      rejectionReason: rejectionReason,
-    );
+          masterEventId: masterEventId,
+          requestId: requestId,
+          revision: revision,
+          approve: approve,
+          rejectionReason: rejectionReason,
+        );
   }
 
   Future<MasterAuditPage> listMasterAudit(
@@ -319,16 +316,16 @@ class EventsController extends ChangeNotifier {
       throw StateError('Master Event administration is not available');
     }
     final session = _sessionEpoch;
-    final configuration =
-        await (repository as MasterEventsRepository).updateMasterEvent(
-      eventId: eventId,
-      published: published,
-      packageName: packageName,
-      packagePrice: packagePrice,
-      packageCurrency: packageCurrency,
-      bibNumberMin: bibNumberMin,
-      bibNumberMax: bibNumberMax,
-    );
+    final configuration = await (repository as MasterEventsRepository)
+        .updateMasterEvent(
+          eventId: eventId,
+          published: published,
+          packageName: packageName,
+          packagePrice: packagePrice,
+          packageCurrency: packageCurrency,
+          bibNumberMin: bibNumberMin,
+          bibNumberMax: bibNumberMax,
+        );
     if (session != _sessionEpoch) return configuration;
     final updated = await getEvent.execute(eventId);
     if (session == _sessionEpoch) {
@@ -349,20 +346,23 @@ class EventsController extends ChangeNotifier {
     if (repository is! MasterEventsRepository) {
       throw StateError('Master collaborator administration is not available');
     }
-    return (repository as MasterEventsRepository)
-        .listMasterCollaborators(eventId);
+    return (repository as MasterEventsRepository).listMasterCollaborators(
+      eventId,
+    );
   }
 
   Future<void> assignMasterPhotographer({
     required String eventId,
-    required String userId,
+    required String email,
   }) async {
     final repository = eventsRepository;
     if (repository is! MasterEventsRepository) {
       throw StateError('Master collaborator administration is not available');
     }
-    await (repository as MasterEventsRepository)
-        .assignMasterPhotographer(eventId: eventId, userId: userId);
+    await (repository as MasterEventsRepository).assignMasterPhotographer(
+      eventId: eventId,
+      email: email,
+    );
   }
 
   Future<void> revokeMasterPhotographer({
@@ -373,8 +373,10 @@ class EventsController extends ChangeNotifier {
     if (repository is! MasterEventsRepository) {
       throw StateError('Master collaborator administration is not available');
     }
-    await (repository as MasterEventsRepository)
-        .revokeMasterPhotographer(eventId: eventId, userId: userId);
+    await (repository as MasterEventsRepository).revokeMasterPhotographer(
+      eventId: eventId,
+      userId: userId,
+    );
   }
 
   void _updateLiveNotification() {

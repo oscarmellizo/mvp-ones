@@ -17,6 +17,8 @@ class TutorialKeys {
 
   // Tabs
   static final GlobalKey homeTabHome = GlobalKey(debugLabel: 'home.tab.home');
+  static final GlobalKey homeTabDiscovery =
+      GlobalKey(debugLabel: 'home.tab.discovery');
   static final GlobalKey homeTabGalleries =
       GlobalKey(debugLabel: 'home.tab.galleries');
   static final GlobalKey homeTabProfile =

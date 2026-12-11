@@ -24,6 +24,14 @@ public interface UsersRepository {
 
     Optional<User> findByEmail(String email);
 
+    /**
+     * Resolves an exact email using an indexed lookup. Implementations used by
+     * administrative assignment flows must not fall back to a table scan.
+     */
+    default Optional<User> findByEmailIndexed(String email) {
+        return findByEmail(email);
+    }
+
     default Optional<String> findTimeZoneByEmail(String email) {
         return findByEmail(email).map(User::getTimeZone).filter(value -> value != null && !value.isBlank());
     }
