@@ -250,14 +250,19 @@ public class DynamoDbMasterCommercialRepository implements MasterCommercialRepos
     ) {
         List<MasterPackageRequest> items = new ArrayList<>();
         Map<String, AttributeValue> lastKey = null;
+        boolean hasAfterSortKey = afterSortKey != null && !afterSortKey.isBlank();
         do {
-            String keyCondition = afterSortKey == null
+            String keyCondition = !hasAfterSortKey
                     ? "#pk = :pk"
                     : "#pk = :pk AND #sk < :after";
-            Map<String, String> names = Map.of("#pk", partitionAttribute, "#sk", sortAttribute);
+            Map<String, String> names = new HashMap<>();
+            names.put("#pk", partitionAttribute);
             Map<String, AttributeValue> values = new HashMap<>();
             values.put(":pk", string(partition));
-            if (afterSortKey != null) values.put(":after", string(afterSortKey));
+            if (hasAfterSortKey) {
+                names.put("#sk", sortAttribute);
+                values.put(":after", string(afterSortKey));
+            }
             QueryRequest.Builder request = QueryRequest.builder()
                     .tableName(requestTable)
                     .indexName(index)

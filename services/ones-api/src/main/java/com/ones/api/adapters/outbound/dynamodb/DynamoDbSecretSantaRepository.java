@@ -498,18 +498,30 @@ public class DynamoDbSecretSantaRepository implements SecretSantaRepository {
     }
 
     private List<DynamoSecretSantaItem> queryPartition(String pk, String sortPrefix) {
-        String condition = sortPrefix == null ? "#pk = :pk" : "#pk = :pk AND begins_with(#sk, :prefix)";
-        QueryRequest.Builder request = QueryRequest.builder()
+        QueryRequest request = partitionQueryRequest(tableName, pk, sortPrefix);
+        List<DynamoSecretSantaItem> result = new ArrayList<>();
+        client.queryPaginator(request).items().forEach(row -> result.add(fromAttributes(row)));
+        return result;
+    }
+
+    static QueryRequest partitionQueryRequest(String tableName, String pk, String sortPrefix) {
+        boolean hasSortPrefix = sortPrefix != null;
+        String condition = hasSortPrefix ? "#pk = :pk AND begins_with(#sk, :prefix)" : "#pk = :pk";
+        Map<String, String> names = new HashMap<>();
+        names.put("#pk", "pk");
+        Map<String, AttributeValue> values = new HashMap<>();
+        values.put(":pk", AttributeValue.fromS(pk));
+        if (hasSortPrefix) {
+            names.put("#sk", "sk");
+            values.put(":prefix", AttributeValue.fromS(sortPrefix));
+        }
+        return QueryRequest.builder()
                 .tableName(tableName)
                 .keyConditionExpression(condition)
-                .expressionAttributeNames(Map.of("#pk", "pk", "#sk", "sk"))
-                .expressionAttributeValues(sortPrefix == null
-                        ? Map.of(":pk", AttributeValue.fromS(pk))
-                        : Map.of(":pk", AttributeValue.fromS(pk), ":prefix", AttributeValue.fromS(sortPrefix)))
-                .consistentRead(true);
-        List<DynamoSecretSantaItem> result = new ArrayList<>();
-        client.queryPaginator(request.build()).items().forEach(row -> result.add(fromAttributes(row)));
-        return result;
+                .expressionAttributeNames(names)
+                .expressionAttributeValues(values)
+                .consistentRead(true)
+                .build();
     }
 
     private void flush(List<WriteRequest> requests) {
