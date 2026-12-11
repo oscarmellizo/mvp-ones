@@ -47,6 +47,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Test Master Event dispatcher stream ARN parsing
+        run: python3 infra/scripts/test_master_event_dispatcher.py
+
       - name: Validate environment + branch
         run: |
           set -euo pipefail

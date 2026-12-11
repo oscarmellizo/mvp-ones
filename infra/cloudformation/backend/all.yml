@@ -813,12 +813,22 @@ Resources:
           deserialize = TypeDeserializer().deserialize
           def image(raw):
               return {k: deserialize(v) for k, v in (raw or {}).items()}
+          def table_name_from_stream_arn(event_source_arn):
+              parts = event_source_arn.split(":table/", 1)
+              if len(parts) != 2:
+                  raise ValueError("invalid DynamoDB stream ARN")
+              table_name = parts[1].split("/stream/", 1)[0]
+              if not table_name:
+                  raise ValueError("DynamoDB stream ARN has no table name")
+              return table_name
           def handler(event, context):
               failed = []
               for record in event.get("Records", []):
                   seq = record.get("dynamodb", {}).get("SequenceNumber")
+                  table = ""
                   try:
-                      table = record.get("eventSourceARN", "").split("/table/")[-1].split("/stream/")[0]
+                      source_arn = record.get("eventSourceARN", "")
+                      table = table_name_from_stream_arn(source_arn)
                       new = image(record.get("dynamodb", {}).get("NewImage"))
                       old = image(record.get("dynamodb", {}).get("OldImage"))
                       name = record.get("eventName")
@@ -853,9 +863,11 @@ Resources:
                               continue
                           sqs.send_message(QueueUrl=os.environ["TRANSFER_QUEUE_URL"],
                               MessageBody=json.dumps({"transferId":new["transferId"]}))
+                      else:
+                          raise ValueError("unrecognized DynamoDB stream table: " + table)
                   except Exception:
                       log.exception("master stream dispatch failed table=%s seq=%s",
-                          record.get("eventSourceARN", "").split("/table/")[-1].split("/stream/")[0], seq)
+                          table or record.get("eventSourceARN", ""), seq)
                       failed.append({"itemIdentifier": seq})
               return {"batchItemFailures": failed}
 
