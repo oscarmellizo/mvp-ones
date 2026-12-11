@@ -50,6 +50,9 @@ jobs:
       - name: Test Master Event dispatcher stream ARN parsing
         run: python3 infra/scripts/test_master_event_dispatcher.py
 
+      - name: Test Master Event DynamoDB confidence numbers
+        run: python3 infra/scripts/test_master_event_worker_confidence.py
+
       - name: Validate environment + branch
         run: |
           set -euo pipefail
