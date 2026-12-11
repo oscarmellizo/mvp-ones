@@ -4103,6 +4103,13 @@ Resources:
                 Resource:
                   - !Sub ${EventsPhotosBucket.Arn}/eventos/*
                   - !Sub ${EventsPhotosBucket.Arn}/colecciones/*
+              - Sid: EventQrObjectAccess
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !Sub ${EventsPhotosBucket.Arn}/events/*/qr/*
         - PolicyName: ones-secrets
           PolicyDocument:
             Version: '2012-10-17'
