@@ -1010,6 +1010,7 @@ Resources:
         ZipFile: |
           import hashlib, json, logging, os, re, time, uuid
           from datetime import datetime, timezone
+          from decimal import Decimal
           import boto3
           from boto3.dynamodb.conditions import Key
           from botocore.exceptions import ClientError
@@ -1028,6 +1029,10 @@ Resources:
           SHARDS = 16
           def shard(value):
               return int(hashlib.sha256(value.encode()).hexdigest()[:8], 16) % SHARDS
+          def ddb_number(value):
+              return Decimal(str(value))
+          def analysis_lease_active(item, now):
+              return int(item.get("leaseUntil", 0)) > now
           def enqueue(body):
               sqs.send_message(QueueUrl=os.environ["PIPELINE_QUEUE_URL"], MessageBody=json.dumps(body))
           def query_all(table, partition, start_key=None):
@@ -1122,8 +1127,8 @@ Resources:
               existing = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
               if existing.get("analysisStatus") == "COMPLETE":
                   return None
-              if int(existing.get("leaseUntil", 0)) > now:
-                  raise RuntimeError("photo analysis is already running")
+              if analysis_lease_active(existing, now):
+                  return None
               try:
                   detections.update_item(
                       Key={"detectionId":marker_id},
@@ -1136,7 +1141,7 @@ Resources:
                   if error.response["Error"]["Code"] != "ConditionalCheckFailedException":
                       raise
                   latest = detections.get_item(Key={"detectionId":marker_id}, ConsistentRead=True).get("Item", {})
-                  if latest.get("analysisStatus") == "COMPLETE":
+                  if latest.get("analysisStatus") == "COMPLETE" or analysis_lease_active(latest, now):
                       return None
                   raise RuntimeError("photo analysis claim changed concurrently")
           def complete_analysis(marker_id):
@@ -1184,15 +1189,15 @@ Resources:
                   n = shard(detection_id)
                   status = "MATCHABLE" if conf >= threshold and os.environ["MASTER_AUTO_FULFILLMENT_ENABLED"] == "true" else "REVIEW_REQUIRED"
                   item = {"detectionId":detection_id, "masterEventId":master_id, "photoId":photo_id,
-                          "bibNumber":bib, "detectedBib":detected_text, "confidence":conf, "status":status,
-                          "capturedAt":photo["createdAt"], "s3KeyOriginal":photo["s3KeyOriginal"],
-                          "createdAt":datetime.now(timezone.utc).isoformat(), "revision":1,
-                          "gsi1pk":"MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n),
-                          "gsi1sk":photo["createdAt"] + "#" + photo_id,
-                          "gsi2pk":"MASTER#" + master_id + "#PHOTO#" + photo_id + "#SHARD#" + str(n),
-                          "gsi2sk":photo["createdAt"] + "#" + detection_id,
-                          "gsi3pk":"MASTER#" + master_id + "#STATUS#" + status + "#SHARD#" + str(n),
-                          "gsi3sk":photo["createdAt"] + "#" + detection_id}
+                      "bibNumber":bib, "detectedBib":detected_text, "confidence":ddb_number(conf), "status":status,
+                      "capturedAt":photo["createdAt"], "s3KeyOriginal":photo["s3KeyOriginal"],
+                      "createdAt":datetime.now(timezone.utc).isoformat(), "revision":1,
+                      "gsi1pk":"MASTER#" + master_id + "#BIB#" + bib + "#SHARD#" + str(n),
+                      "gsi1sk":photo["createdAt"] + "#" + photo_id,
+                      "gsi2pk":"MASTER#" + master_id + "#PHOTO#" + photo_id + "#SHARD#" + str(n),
+                      "gsi2sk":photo["createdAt"] + "#" + detection_id,
+                      "gsi3pk":"MASTER#" + master_id + "#STATUS#" + status + "#SHARD#" + str(n),
+                      "gsi3sk":photo["createdAt"] + "#" + detection_id}
                   try:
                       detections.put_item(Item=item, ConditionExpression="attribute_not_exists(detectionId)")
                   except ClientError as e:
