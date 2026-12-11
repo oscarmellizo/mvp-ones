@@ -1060,8 +1060,8 @@ Resources:
                       raise
           def match_task(task):
               kind = task["type"]
-              record_id = task["approvalId"] if kind == "match_approval" else task["detectionId"]
               if kind in ("match_approval", "match_detection"):
+                  record_id = task["approvalId"] if kind == "match_approval" else task["detectionId"]
                   source_table = approvals if kind == "match_approval" else detections
                   source_key = "approvalId" if kind == "match_approval" else "detectionId"
                   source = source_table.get_item(Key={source_key:record_id}, ConsistentRead=True).get("Item")

@@ -53,6 +53,9 @@ jobs:
       - name: Test Master Event DynamoDB confidence numbers
         run: python3 infra/scripts/test_master_event_worker_confidence.py
 
+      - name: Test Master Event approved photo matching
+        run: python3 infra/scripts/test_master_event_worker_matching.py
+
       - name: Validate environment + branch
         run: |
           set -euo pipefail
