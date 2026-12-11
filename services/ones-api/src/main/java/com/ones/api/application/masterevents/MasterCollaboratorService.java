@@ -2,7 +2,10 @@ package com.ones.api.application.masterevents;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Map;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +57,46 @@ public class MasterCollaboratorService {
         String normalizedUserId = requireUserId(targetUserId);
         User target = usersRepository.findById(normalizedUserId)
                 .orElseThrow(() -> new MasterEventValidationException("Target user does not exist"));
-        if (target.getStatus() != null && !User.STATUS_ACTIVE.equals(target.getStatus())) {
+        return assignPhotographer(master, target, actorId, actorEmail);
+    }
+
+    public Photographer assignPhotographerByEmail(
+            String actorId,
+            String actorEmail,
+            String eventId,
+            String targetEmail
+    ) {
+        Event master = requireMaster(eventId);
+        String normalizedEmail = requireEmail(targetEmail);
+        User target = usersRepository.findByEmailIndexed(normalizedEmail)
+                .orElseThrow(() -> new MasterEventValidationException("No Ones user exists with that email"));
+        MasterCollaboratorsRepository.Collaborator assigned =
+                assignPhotographer(master, target, actorId, actorEmail);
+        return photographer(assigned, target);
+    }
+
+    public List<Photographer> listPhotographers(String eventId, int limit) {
+        Event master = requireMaster(eventId);
+        List<MasterCollaboratorsRepository.Collaborator> collaborators =
+                collaboratorsRepository.listByMasterEventId(master.getEventId(), limit);
+        Set<String> userIds = collaborators.stream()
+                .map(MasterCollaboratorsRepository.Collaborator::userId)
+                .collect(Collectors.toSet());
+        Map<String, User> usersById = usersRepository.findByIds(userIds).stream()
+                .collect(Collectors.toMap(User::getUserId, user -> user, (first, ignored) -> first));
+
+        return collaborators.stream()
+                .map(collaborator -> photographer(collaborator, usersById.get(collaborator.userId())))
+                .toList();
+    }
+
+    private MasterCollaboratorsRepository.Collaborator assignPhotographer(
+            Event master,
+            User target,
+            String actorId,
+            String actorEmail
+    ) {
+        if (target.getStatus() != null && !User.STATUS_ACTIVE.equalsIgnoreCase(target.getStatus())) {
             throw new MasterEventValidationException("Target user is not active");
         }
         var assignedAt = clock.instant();
@@ -105,6 +147,31 @@ public class MasterCollaboratorService {
         return userId.trim();
     }
 
+    private static String requireEmail(String email) {
+        if (email == null || email.isBlank()) {
+            throw new MasterEventValidationException("Photographer email is required");
+        }
+        String normalized = email.trim().toLowerCase(java.util.Locale.ROOT);
+        if (normalized.length() > 254 || !normalized.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new MasterEventValidationException("Photographer email is invalid");
+        }
+        return normalized;
+    }
+
+    private static Photographer photographer(
+            MasterCollaboratorsRepository.Collaborator collaborator,
+            User user
+    ) {
+        return new Photographer(
+                collaborator.eventId(),
+                collaborator.userId(),
+                collaborator.role(),
+                collaborator.assignedAt(),
+                user != null ? user.getEmail() : null,
+                user != null ? user.getPreferredName() : null
+        );
+    }
+
     private static MasterAuditEntry collaboratorAudit(
             String masterEventId,
             String targetUserId,
@@ -121,5 +188,15 @@ public class MasterCollaboratorService {
         return new MasterAuditEntry(
                 auditId, masterEventId, null, null, actorId, actorEmail,
                 "COLLABORATOR", targetUserId, action, previousState, newState, null, "SUCCESS", now);
+    }
+
+    public record Photographer(
+            String eventId,
+            String userId,
+            String role,
+            Instant assignedAt,
+            String email,
+            String displayName
+    ) {
     }
 }

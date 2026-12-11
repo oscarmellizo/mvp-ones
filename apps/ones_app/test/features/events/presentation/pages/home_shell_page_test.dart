@@ -4,7 +4,10 @@ import 'package:mocktail/mocktail.dart';
 import 'package:ones_app/core/i18n/translations_service.dart';
 import 'package:ones_app/features/events/presentation/event_cover_urls_controller.dart';
 import 'package:ones_app/features/events/presentation/events_controller.dart';
+import 'package:ones_app/features/events/presentation/discover_templates_controller.dart';
+import 'package:ones_app/features/events/domain/master_event_discovery.dart';
 import 'package:ones_app/features/events/presentation/pages/create_event_page.dart';
+import 'package:ones_app/features/events/presentation/pages/discover_page.dart';
 import 'package:ones_app/features/events/presentation/pages/home_shell_page.dart';
 import 'package:ones_app/features/collections/domain/collection.dart';
 import 'package:ones_app/features/collections/presentation/collections_controller.dart';
@@ -14,6 +17,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _Events extends Mock implements EventsController {}
+
+class _DiscoverTemplates extends Mock implements DiscoverTemplatesController {}
 
 class _Invitations extends Mock implements InvitationsController {}
 
@@ -61,8 +66,9 @@ void main() {
     });
   });
 
-  testWidgets('el botón + despliega y permite cerrar las acciones',
-      (tester) async {
+  testWidgets('el botón + despliega y permite cerrar las acciones', (
+    tester,
+  ) async {
     await _pumpHomeShellPage(tester);
 
     expect(find.text('home.action_create_event'), findsNothing);
@@ -111,8 +117,9 @@ void main() {
     expect(find.text('home.action_enter_event_code'), findsOneWidget);
   });
 
-  testWidgets('seleccionar crear evento navega al destino existente',
-      (tester) async {
+  testWidgets('seleccionar crear evento navega al destino existente', (
+    tester,
+  ) async {
     await _pumpHomeShellPage(tester);
     await tester.tap(find.text('home.events_tab'));
     await tester.pumpAndSettle();
@@ -124,8 +131,24 @@ void main() {
 
     expect(find.text('create event destination'), findsOneWidget);
   });
-  testWidgets('header is shared and fixed above collection and event tabs',
-      (tester) async {
+
+  testWidgets('Discovery está disponible para clientes desde la navegación', (
+    tester,
+  ) async {
+    await _pumpHomeShellPage(tester);
+
+    expect(find.byKey(TutorialKeys.homeTabDiscovery), findsOneWidget);
+    await tester.tap(find.byKey(TutorialKeys.homeTabDiscovery));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DiscoverPage), findsOneWidget);
+    expect(find.byKey(TutorialKeys.homeFabCreate), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('header is shared and fixed above collection and event tabs', (
+    tester,
+  ) async {
     await _pumpHomeShellPage(tester);
 
     expect(find.byKey(TutorialKeys.homeHelpIcon), findsOneWidget);
@@ -149,26 +172,43 @@ void main() {
 
 Future<void> _pumpHomeShellPage(WidgetTester tester) async {
   final events = _Events();
+  final discoverTemplates = _DiscoverTemplates();
   final invitations = _Invitations();
   final translations = _Translations();
   when(() => events.events).thenReturn([]);
   when(() => events.loading).thenReturn(false);
   when(() => events.error).thenReturn(null);
   when(() => events.refresh()).thenAnswer((_) async {});
+  when(
+    () => events.listMasterEvents(
+      limit: any(named: 'limit'),
+      cursor: any(named: 'cursor'),
+    ),
+  ).thenAnswer((_) async => const MasterEventsPage(items: []));
+  when(() => discoverTemplates.templates).thenReturn([]);
+  when(() => discoverTemplates.loading).thenReturn(false);
+  when(() => discoverTemplates.error).thenReturn(null);
+  when(() => discoverTemplates.load()).thenAnswer((_) async {});
   when(() => invitations.unreadCount).thenReturn(0);
   when(() => invitations.refresh()).thenAnswer((_) async {});
   when(() => translations.getCurrentLanguage()).thenReturn('es');
-  when(() => translations.translate(any(), fallback: any(named: 'fallback')))
-      .thenAnswer((call) => call.positionalArguments.first as String);
-  when(() => translations.ensurePageTranslations(
-        page: any(named: 'page'),
-        requiredKeys: any(named: 'requiredKeys'),
-      )).thenAnswer((_) async {});
+  when(
+    () => translations.translate(any(), fallback: any(named: 'fallback')),
+  ).thenAnswer((call) => call.positionalArguments.first as String);
+  when(
+    () => translations.ensurePageTranslations(
+      page: any(named: 'page'),
+      requiredKeys: any(named: 'requiredKeys'),
+    ),
+  ).thenAnswer((_) async {});
 
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ChangeNotifierProvider<EventsController>.value(value: events),
+        ChangeNotifierProvider<DiscoverTemplatesController>.value(
+          value: discoverTemplates,
+        ),
         ChangeNotifierProvider<InvitationsController>.value(value: invitations),
         ChangeNotifierProvider<EventCoverUrlsController>.value(
           value: _CoverUrls(),

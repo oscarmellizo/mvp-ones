@@ -2,6 +2,7 @@ package com.ones.api.adapters.inbound.rest.admin;
 
 import java.util.List;
 
+import jakarta.validation.constraints.Email;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Max;
@@ -126,9 +127,20 @@ public class AdminMasterEventsController {
             @RequestParam(defaultValue = "100") int limit
     ) {
         requireAdmin(authentication);
-        return collaboratorService.list(eventId, Math.max(1, Math.min(limit, 100))).stream()
+        return collaboratorService.listPhotographers(eventId, Math.max(1, Math.min(limit, 100))).stream()
                 .map(AdminMasterEventsController::toResponse)
                 .toList();
+    }
+
+    @PutMapping("/{eventId}/collaborators/by-email")
+    public MasterCollaboratorResponse assignPhotographerByEmail(
+            Authentication authentication,
+            @PathVariable String eventId,
+            @Valid @RequestBody AssignPhotographerRequest request
+    ) {
+        String actorId = requireAdmin(authentication);
+        return toResponse(collaboratorService.assignPhotographerByEmail(
+                actorId, email(authentication), eventId, request.email()));
     }
 
     @PutMapping("/{eventId}/collaborators/{userId}")
@@ -174,7 +186,22 @@ public class AdminMasterEventsController {
                 collaborator.eventId(),
                 collaborator.userId(),
                 collaborator.role(),
-                collaborator.assignedAt()
+                collaborator.assignedAt(),
+                null,
+                null
+        );
+    }
+
+    private static MasterCollaboratorResponse toResponse(
+            MasterCollaboratorService.Photographer collaborator
+    ) {
+        return new MasterCollaboratorResponse(
+                collaborator.eventId(),
+                collaborator.userId(),
+                collaborator.role(),
+                collaborator.assignedAt(),
+                collaborator.email(),
+                collaborator.displayName()
         );
     }
 
@@ -205,7 +232,14 @@ public class AdminMasterEventsController {
             String eventId,
             String userId,
             String role,
-            java.time.Instant assignedAt
+            java.time.Instant assignedAt,
+            String email,
+            String displayName
+    ) {
+    }
+
+    public record AssignPhotographerRequest(
+            @NotBlank @Email @Size(max = 254) String email
     ) {
     }
 

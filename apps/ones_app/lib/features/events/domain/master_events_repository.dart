@@ -10,7 +10,7 @@ abstract interface class MasterEventsRepository {
 
   Future<MasterCollaborator> assignMasterPhotographer({
     required String eventId,
-    required String userId,
+    required String email,
   });
 
   Future<void> revokeMasterPhotographer({
@@ -105,12 +105,16 @@ class MasterCollaborator {
   final String userId;
   final String role;
   final DateTime assignedAt;
+  final String? email;
+  final String? displayName;
 
   const MasterCollaborator({
     required this.eventId,
     required this.userId,
     required this.role,
     required this.assignedAt,
+    this.email,
+    this.displayName,
   });
 
   factory MasterCollaborator.fromJson(Map<String, dynamic> json) {
@@ -119,6 +123,8 @@ class MasterCollaborator {
       userId: json['userId'] as String,
       role: json['role'] as String,
       assignedAt: DateTime.parse(json['assignedAt'] as String),
+      email: json['email'] as String?,
+      displayName: json['displayName'] as String?,
     );
   }
 }

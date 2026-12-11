@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../domain/master_event_discovery.dart';
 import '../../domain/master_events_repository.dart';
 import '../events_controller.dart';
+import 'master_event_error_text.dart';
 
 class MasterEventAdminOperations extends StatefulWidget {
   final String eventId;
@@ -23,6 +24,7 @@ class _MasterEventAdminOperationsState
   List<MasterAuditEntry> _audit = const [];
   Map<String, String> _auditFilters = const {};
   String? _requestCursor;
+  String? _requestsError;
   String? _detectionCursor;
   String? _auditCursor;
   String? _backfillCursor;
@@ -38,30 +40,33 @@ class _MasterEventAdminOperationsState
   }
 
   Future<void> _refresh() async {
-    await Future.wait([
-      _loadRequests(),
-      _loadDetections(),
-      _loadAudit(),
-    ]);
+    await Future.wait([_loadRequests(), _loadDetections(), _loadAudit()]);
   }
 
   Future<void> _loadRequests({bool more = false}) async {
     if (_loadingRequests || (more && _requestCursor == null)) return;
-    setState(() => _loadingRequests = true);
+    setState(() {
+      _loadingRequests = true;
+      _requestsError = null;
+    });
     try {
-      final page =
-          await context.read<EventsController>().listAdminMasterPackageRequests(
-                widget.eventId,
-                status: _requestStatus,
-                cursor: more ? _requestCursor : null,
-              );
+      final page = await context
+          .read<EventsController>()
+          .listAdminMasterPackageRequests(
+            widget.eventId,
+            status: _requestStatus,
+            cursor: more ? _requestCursor : null,
+          );
       if (!mounted) return;
       setState(() {
         _requests = more ? [..._requests, ...page.items] : page.items;
         _requestCursor = page.nextCursor;
+        _requestsError = null;
       });
     } catch (error) {
-      _message('No se pudieron cargar solicitudes: $error');
+      if (mounted) {
+        setState(() => _requestsError = masterEventErrorText(error));
+      }
     } finally {
       if (mounted) setState(() => _loadingRequests = false);
     }
@@ -71,12 +76,13 @@ class _MasterEventAdminOperationsState
     if (_loadingDetections || (more && _detectionCursor == null)) return;
     setState(() => _loadingDetections = true);
     try {
-      final page =
-          await context.read<EventsController>().listMasterBibDetections(
-                widget.eventId,
-                status: 'REVIEW_REQUIRED',
-                cursor: more ? _detectionCursor : null,
-              );
+      final page = await context
+          .read<EventsController>()
+          .listMasterBibDetections(
+            widget.eventId,
+            status: 'REVIEW_REQUIRED',
+            cursor: more ? _detectionCursor : null,
+          );
       if (mounted) {
         setState(() {
           _detections = more ? [..._detections, ...page.items] : page.items;
@@ -84,7 +90,9 @@ class _MasterEventAdminOperationsState
         });
       }
     } catch (error) {
-      _message('No se pudieron cargar las detecciones: $error');
+      _message(
+        'No se pudieron cargar las detecciones: ${masterEventErrorText(error)}',
+      );
     } finally {
       if (mounted) setState(() => _loadingDetections = false);
     }
@@ -95,15 +103,15 @@ class _MasterEventAdminOperationsState
     setState(() => _loadingAudit = true);
     try {
       final page = await context.read<EventsController>().listMasterAudit(
-            widget.eventId,
-            bibNumber: _auditFilters['bibNumber'],
-            actorEmail: _auditFilters['actorEmail'],
-            cloneEventId: _auditFilters['cloneEventId'],
-            requestId: _auditFilters['requestId'],
-            photoId: _auditFilters['photoId'],
-            limit: 20,
-            cursor: more ? _auditCursor : null,
-          );
+        widget.eventId,
+        bibNumber: _auditFilters['bibNumber'],
+        actorEmail: _auditFilters['actorEmail'],
+        cloneEventId: _auditFilters['cloneEventId'],
+        requestId: _auditFilters['requestId'],
+        photoId: _auditFilters['photoId'],
+        limit: 20,
+        cursor: more ? _auditCursor : null,
+      );
       if (mounted) {
         setState(() {
           _audit = more ? [..._audit, ...page.items] : page.items;
@@ -111,14 +119,18 @@ class _MasterEventAdminOperationsState
         });
       }
     } catch (error) {
-      _message('No se pudo cargar la auditoría: $error');
+      _message(
+        'No se pudo cargar la auditoría: ${masterEventErrorText(error)}',
+      );
     } finally {
       if (mounted) setState(() => _loadingAudit = false);
     }
   }
 
-  Future<void> _transition(MasterPackageRequest request,
-      {required bool approve}) async {
+  Future<void> _transition(
+    MasterPackageRequest request, {
+    required bool approve,
+  }) async {
     String? reason;
     if (!approve) {
       reason = await showDialog<String>(
@@ -177,12 +189,12 @@ class _MasterEventAdminOperationsState
     final corrected = bib ?? detection.bibNumber;
     try {
       await context.read<EventsController>().reviewMasterBibDetection(
-            masterEventId: widget.eventId,
-            detectionId: detection.detectionId,
-            revision: detection.revision,
-            bibNumber: corrected,
-            status: approve ? 'MATCHABLE' : 'IGNORED',
-          );
+        masterEventId: widget.eventId,
+        detectionId: detection.detectionId,
+        revision: detection.revision,
+        bibNumber: corrected,
+        status: approve ? 'MATCHABLE' : 'IGNORED',
+      );
       _message(approve ? 'Dorsal confirmado.' : 'Detección ignorada.');
       await _loadDetections();
       await _loadAudit();
@@ -223,12 +235,13 @@ class _MasterEventAdminOperationsState
     if (_backfilling) return;
     setState(() => _backfilling = true);
     try {
-      final page =
-          await context.read<EventsController>().enqueueMasterPhotoBackfill(
-                widget.eventId,
-                limit: 100,
-                cursor: _backfillCursor,
-              );
+      final page = await context
+          .read<EventsController>()
+          .enqueueMasterPhotoBackfill(
+            widget.eventId,
+            limit: 100,
+            cursor: _backfillCursor,
+          );
       if (!mounted) return;
       setState(() => _backfillCursor = page.nextCursor);
       _message(
@@ -264,13 +277,15 @@ class _MasterEventAdminOperationsState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: keys.entries
-                  .map((entry) => Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: TextField(
-                          controller: controllers[entry.key],
-                          decoration: InputDecoration(labelText: entry.value),
-                        ),
-                      ))
+                  .map(
+                    (entry) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: TextField(
+                        controller: controllers[entry.key],
+                        decoration: InputDecoration(labelText: entry.value),
+                      ),
+                    ),
+                  )
                   .toList(),
             ),
           ),
@@ -285,14 +300,11 @@ class _MasterEventAdminOperationsState
             child: const Text('Limpiar'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(
-              context,
-              {
-                for (final entry in controllers.entries)
-                  if (entry.value.text.trim().isNotEmpty)
-                    entry.key: entry.value.text.trim(),
-              },
-            ),
+            onPressed: () => Navigator.pop(context, {
+              for (final entry in controllers.entries)
+                if (entry.value.text.trim().isNotEmpty)
+                  entry.key: entry.value.text.trim(),
+            }),
             child: const Text('Aplicar'),
           ),
         ],
@@ -323,8 +335,10 @@ class _MasterEventAdminOperationsState
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(height: 32),
-        Text('Solicitudes por dorsal',
-            style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          'Solicitudes por dorsal',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -350,54 +364,76 @@ class _MasterEventAdminOperationsState
         ),
         if (_loadingRequests && _requests.isEmpty)
           const LinearProgressIndicator(),
-        if (!_loadingRequests && _requests.isEmpty)
+        if (_requestsError != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('No se pudieron cargar solicitudes: $_requestsError'),
+                TextButton.icon(
+                  onPressed: _loadingRequests ? null : () => _loadRequests(),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          )
+        else if (!_loadingRequests && _requests.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('No hay solicitudes en este estado.'),
           ),
-        ..._requests.map((request) => Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(request.bibNumbers.join(', '),
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text(
-                        '${request.packageName} · ${request.packagePrice} ${request.packageCurrency} por dorsal'),
-                    Text(
-                        'Clon ${request.cloneEventId} · Owner ${request.requesterId}'),
-                    if (request.status == 'PENDING')
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton.icon(
-                            onPressed: () =>
-                                _transition(request, approve: false),
-                            icon: const Icon(Icons.close),
-                            label: const Text('Rechazar'),
-                          ),
-                          FilledButton.icon(
-                            onPressed: () =>
-                                _transition(request, approve: true),
-                            icon: const Icon(Icons.check),
-                            label: const Text('Marcar como pagado'),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
+        ..._requests.map(
+          (request) => Card(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    request.bibNumbers.join(', '),
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    '${request.packageName} · ${request.packagePrice} ${request.packageCurrency} por dorsal',
+                  ),
+                  Text(
+                    'Clon ${request.cloneEventId} · Owner ${request.requesterId}',
+                  ),
+                  if (request.status == 'PENDING')
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _transition(request, approve: false),
+                          icon: const Icon(Icons.close),
+                          label: const Text('Rechazar'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () => _transition(request, approve: true),
+                          icon: const Icon(Icons.check),
+                          label: const Text('Marcar como pagado'),
+                        ),
+                      ],
+                    ),
+                ],
               ),
-            )),
+            ),
+          ),
+        ),
         if (_requestCursor != null)
           TextButton(
-            onPressed:
-                _loadingRequests ? null : () => _loadRequests(more: true),
+            onPressed: _loadingRequests
+                ? null
+                : () => _loadRequests(more: true),
             child: const Text('Más solicitudes'),
           ),
         const SizedBox(height: 12),
-        Text('Revisión de dorsales',
-            style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          'Revisión de dorsales',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         if (_loadingDetections)
           const LinearProgressIndicator()
         else if (_detections.isEmpty)
@@ -405,40 +441,42 @@ class _MasterEventAdminOperationsState
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('No hay dorsales pendientes de revisión.'),
           ),
-        ..._detections.map((detection) => Card(
-              child: ListTile(
-                title: Text('Detectado: ${detection.detectedBib}'),
-                subtitle: Text(
-                  'Propuesta ${detection.bibNumber} · ${detection.confidence.toStringAsFixed(1)}% · Foto ${detection.photoId}',
-                ),
-                trailing: Wrap(
-                  spacing: 0,
-                  children: [
-                    IconButton(
-                      tooltip: 'Corregir y confirmar',
-                      onPressed: () => _correctDetection(detection),
-                      icon: const Icon(Icons.edit_outlined),
-                    ),
-                    IconButton(
-                      tooltip: 'Confirmar',
-                      onPressed: () =>
-                          _reviewDetection(detection, approve: true),
-                      icon: const Icon(Icons.check_circle_outline),
-                    ),
-                    IconButton(
-                      tooltip: 'Ignorar',
-                      onPressed: () =>
-                          _reviewDetection(detection, approve: false),
-                      icon: const Icon(Icons.remove_circle_outline),
-                    ),
-                  ],
-                ),
+        ..._detections.map(
+          (detection) => Card(
+            child: ListTile(
+              title: Text('Detectado: ${detection.detectedBib}'),
+              subtitle: Text(
+                'Propuesta ${detection.bibNumber} · ${detection.confidence.toStringAsFixed(1)}% · Foto ${detection.photoId}',
               ),
-            )),
+              trailing: Wrap(
+                spacing: 0,
+                children: [
+                  IconButton(
+                    tooltip: 'Corregir y confirmar',
+                    onPressed: () => _correctDetection(detection),
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Confirmar',
+                    onPressed: () => _reviewDetection(detection, approve: true),
+                    icon: const Icon(Icons.check_circle_outline),
+                  ),
+                  IconButton(
+                    tooltip: 'Ignorar',
+                    onPressed: () =>
+                        _reviewDetection(detection, approve: false),
+                    icon: const Icon(Icons.remove_circle_outline),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
         if (_detectionCursor != null)
           TextButton(
-            onPressed:
-                _loadingDetections ? null : () => _loadDetections(more: true),
+            onPressed: _loadingDetections
+                ? null
+                : () => _loadDetections(more: true),
             child: const Text('Más dorsales pendientes'),
           ),
         const SizedBox(height: 8),
@@ -451,16 +489,20 @@ class _MasterEventAdminOperationsState
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.manage_search),
-          label: Text(_backfillCursor == null
-              ? 'Analizar fotos históricas'
-              : 'Continuar fotos históricas'),
+          label: Text(
+            _backfillCursor == null
+                ? 'Analizar fotos históricas'
+                : 'Continuar fotos históricas',
+          ),
         ),
         const Divider(height: 32),
         Row(
           children: [
             Expanded(
-              child: Text('Auditoría',
-                  style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                'Auditoría',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
             TextButton.icon(
               onPressed: _loadingAudit ? null : _filterAudit,
@@ -469,17 +511,19 @@ class _MasterEventAdminOperationsState
             ),
           ],
         ),
-        ..._audit.map((entry) => ListTile(
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.history),
-              title: Text(entry.action),
-              subtitle: Text(
-                '${entry.occurredAt.toLocal()} · ${entry.actorEmail ?? entry.actorId}'
-                '${entry.bibNumber == null ? '' : ' · Dorsal ${entry.bibNumber}'}'
-                '${entry.photoId == null ? '' : ' · Foto ${entry.photoId}'}',
-              ),
-            )),
+        ..._audit.map(
+          (entry) => ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.history),
+            title: Text(entry.action),
+            subtitle: Text(
+              '${entry.occurredAt.toLocal()} · ${entry.actorEmail ?? entry.actorId}'
+              '${entry.bibNumber == null ? '' : ' · Dorsal ${entry.bibNumber}'}'
+              '${entry.photoId == null ? '' : ' · Foto ${entry.photoId}'}',
+            ),
+          ),
+        ),
         if (_loadingAudit) const LinearProgressIndicator(),
         if (_auditCursor != null)
           TextButton(

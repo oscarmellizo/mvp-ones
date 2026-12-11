@@ -3,6 +3,7 @@ package com.ones.api.adapters.inbound.rest;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -319,10 +320,13 @@ public class ApiExceptionHandler {
                 ? "unknown"
                 : ex.awsErrorDetails().errorCode();
         log.error("DynamoDB operation failed code={} requestId={}", errorCode, ex.requestId(), ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
-                "error", "aws_dynamodb_error",
-                "message", "Database operation failed"
-        ));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("error", "aws_dynamodb_error");
+        body.put("message", "Database operation failed");
+        if (ex.requestId() != null && !ex.requestId().isBlank()) {
+            body.put("awsRequestId", ex.requestId());
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(body);
     }
 
     @ExceptionHandler(ObjectNotFoundException.class)
@@ -346,8 +350,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> unexpected(Exception ex) {
-        log.error("Unhandled exception", ex);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+        String requestId = UUID.randomUUID().toString();
+        log.error("Unhandled exception requestId={}", requestId, ex);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .header("X-Ones-Request-Id", requestId)
+                .body(Map.of(
                 "error", "internal_error",
                 "message", "Ocurrió un error inesperado. Intenta nuevamente."
         ));
