@@ -1596,6 +1596,9 @@ Resources:
               except (TypeError, ValueError):
                   return 0
 
+          def _is_master(item):
+              return bool(item.get("masterType")) and not item.get("masterEventId")
+
           def _delete(event_id, revision):
               try:
                   table.delete_item(
@@ -1612,11 +1615,11 @@ Resources:
               old_item = _decode(stream.get("OldImage"))
               item = _decode(stream.get("NewImage"))
               if record.get("eventName") == "REMOVE":
-                  if old_item.get("mode") == "MASTER" and old_item.get("eventId"):
+                  if _is_master(old_item) and old_item.get("eventId"):
                       _delete(old_item["eventId"], _revision(old_item))
                   return
-              if item.get("mode") != "MASTER":
-                  if old_item.get("mode") == "MASTER" and old_item.get("eventId"):
+              if not _is_master(item):
+                  if _is_master(old_item) and old_item.get("eventId"):
                       _delete(old_item["eventId"], max(_revision(old_item), _revision(item)))
                   return
               event_id = item.get("eventId")
