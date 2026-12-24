@@ -68,12 +68,31 @@ const List<String> _monthsEn = [
   'December'
 ];
 
+const List<String> _monthsPt = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro'
+];
+
 bool _isSpanish(String lang) => lang.toLowerCase().startsWith('es');
+bool _isPortuguese(String lang) => lang.toLowerCase().startsWith('pt');
 
 /// Full localized date: "12 de diciembre de 2026" / "December 12, 2026".
 String formatDateLocalized(DateTime dt, String lang) {
   if (_isSpanish(lang)) {
     return '${dt.day} de ${_monthsEs[dt.month - 1]} de ${dt.year}';
+  }
+  if (_isPortuguese(lang)) {
+    return '${dt.day} de ${_monthsPt[dt.month - 1]} de ${dt.year}';
   }
   return '${_monthsEn[dt.month - 1]} ${dt.day}, ${dt.year}';
 }
@@ -85,9 +104,9 @@ String formatShortDateLocalized(DateTime dt, String lang) {
   return _isSpanish(lang) ? '$dd/$mm' : '$mm/$dd';
 }
 
-/// Localized time of day: es → 24h "20:30", en → 12h "8:30 PM".
+/// Localized time of day: es/pt → 24h "20:30", en → 12h "8:30 PM".
 String formatTimeOfDayLocalized(DateTime dt, String lang) {
-  if (_isSpanish(lang)) {
+  if (_isSpanish(lang) || _isPortuguese(lang)) {
     final hh = dt.hour.toString().padLeft(2, '0');
     final mm = dt.minute.toString().padLeft(2, '0');
     return '$hh:$mm';

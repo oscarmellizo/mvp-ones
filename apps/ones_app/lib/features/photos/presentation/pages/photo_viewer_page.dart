@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../../core/i18n/translations_service.dart';
+import '../../../../core/utils/datetime_formatters.dart';
 import '../../../../core/utils/share_utils.dart';
 import '../photos_gallery_controller.dart';
 import '../../domain/event_photo.dart';
@@ -86,36 +87,32 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
     }
   }
 
-  String? _labelFor(EventPhoto item) {
-    final shared = item.shared;
-    if (!shared) return null;
-    final me = widget.currentUserId;
-    final sharedByUserId = item.sharedByUserId;
+  List<String> _attributionLines(
+    EventPhoto item,
+    TranslationsService translations,
+  ) {
+    final lines = <String>[];
+    final owner = item.ownerName?.trim();
+    if (owner != null && owner.isNotEmpty) {
+      lines.add(owner);
+    }
 
-    final isSharedByMe = me != null &&
-        me.isNotEmpty &&
+    final sharedByUserId = item.sharedByUserId?.trim();
+    final sharedByName = item.sharedByName?.trim();
+    final sharedByAnotherUser = item.shared &&
         sharedByUserId != null &&
         sharedByUserId.isNotEmpty &&
-        sharedByUserId == me;
-
-    if (isSharedByMe) {
-      final n = item.sharedByName;
-      if (n != null && n.trim().isNotEmpty) {
-        final t = context.read<TranslationsService>();
-        final template = t.translate(
-          'photo_viewer.shared_by',
-          fallback: 'Compartida por {name}',
-        );
-        return template.replaceAll('{name}', n);
-      }
-      return null;
+        sharedByUserId != item.guestId;
+    if (sharedByAnotherUser &&
+        sharedByName != null &&
+        sharedByName.isNotEmpty) {
+      final template = translations.translate(
+        'photo_viewer.shared_by',
+        fallback: 'Compartida por {name}',
+      );
+      lines.add(template.replaceAll('{name}', sharedByName));
     }
-
-    final owner = item.ownerName;
-    if (owner != null && owner.trim().isNotEmpty) {
-      return owner;
-    }
-    return null;
+    return lines;
   }
 
   Future<XFile?> _downloadToTempXFile(String url,
@@ -204,7 +201,10 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
     }
 
     final currentItem = items.isEmpty ? null : items[_currentIndex];
-    final label = currentItem == null ? null : _labelFor(currentItem);
+    final attributionLines = currentItem == null
+        ? const <String>[]
+        : _attributionLines(currentItem, t);
+    final capturedAt = currentItem?.createdAt?.toLocal();
     final likedByMe = currentItem?.likedByMe ?? false;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -291,7 +291,7 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
                 icon: const Icon(Icons.close, color: Colors.white),
               ),
             ),
-            if (label != null)
+            if (attributionLines.isNotEmpty || capturedAt != null)
               Positioned(
                 left: 12,
                 right: 12,
@@ -302,14 +302,47 @@ class _PhotoViewerPageState extends State<PhotoViewerPage> {
                     vertical: 10,
                   ),
                   color: Colors.black.withOpacity(0.55),
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final line in attributionLines)
+                        Text(
+                          line,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (capturedAt != null) ...[
+                        if (attributionLines.isNotEmpty)
+                          const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.schedule,
+                              size: 14,
+                              color: Colors.white70,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                '${formatDateLocalized(capturedAt, lang)} · '
+                                '${formatTimeOfDayLocalized(capturedAt, lang)}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
