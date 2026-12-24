@@ -19,6 +19,7 @@ class CreateEventUseCase {
     bool includeTournament = false,
     bool includeSecretSanta = false,
     String? masterType,
+    String? organizationId,
   }) {
     return repository.createEvent(
       title,
@@ -33,6 +34,7 @@ class CreateEventUseCase {
       includeTournament: includeTournament,
       includeSecretSanta: includeSecretSanta,
       masterType: masterType,
+      organizationId: organizationId,
     );
   }
 }

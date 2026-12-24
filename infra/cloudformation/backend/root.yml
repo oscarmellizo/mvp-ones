@@ -188,6 +188,16 @@ Parameters:
     Type: String
     Default: ''
 
+  PhotoBatchImportZipS3Key:
+    Type: String
+    Default: ''
+
+  PhotoBatchImportMaxConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    MaxValue: 1000
+
   TournamentScoringWorkerZipS3Key:
     Type: String
     Default: ''
@@ -286,6 +296,8 @@ Resources:
         PhotoDateResolverCacheTtlSeconds: !Ref PhotoDateResolverCacheTtlSeconds
         PhotoDateResolverMonthlyBudgetUsd: !Ref PhotoDateResolverMonthlyBudgetUsd
         PhotoDateResolverZipS3Key: !Ref PhotoDateResolverZipS3Key
+        PhotoBatchImportZipS3Key: !Ref PhotoBatchImportZipS3Key
+        PhotoBatchImportMaxConcurrency: !Ref PhotoBatchImportMaxConcurrency
         TournamentScoringWorkerZipS3Key: !Ref TournamentScoringWorkerZipS3Key
         TournamentScoringMaxConcurrency: !Ref TournamentScoringMaxConcurrency
         SecretSantaMaxConcurrency: !Ref SecretSantaMaxConcurrency

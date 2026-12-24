@@ -124,7 +124,8 @@ public class InternalPhotosController {
                     eventId,
                     photoId,
                     request.s3KeyOriginal(),
-                    request.createdAt()
+                    request.createdAt(),
+                    request.originalFilename()
             );
             return new PhotoRecoveryResponse(
                     result.photo().getPhotoId(),
@@ -209,8 +210,12 @@ record ProcessingStateResponse(boolean updated, String status) {
 
 record RecoverOrphanedPhotoRequest(
         @NotBlank String s3KeyOriginal,
-        @NotNull Instant createdAt
+        @NotNull Instant createdAt,
+        String originalFilename
 ) {
+    RecoverOrphanedPhotoRequest(String s3KeyOriginal, Instant createdAt) {
+        this(s3KeyOriginal, createdAt, null);
+    }
 }
 
 record PhotoRecoveryResponse(String photoId, String status, boolean processingQueued) {

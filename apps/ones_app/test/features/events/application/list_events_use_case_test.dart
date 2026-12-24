@@ -37,6 +37,7 @@ class _FakeEventsRepository implements EventsRepository {
     bool includeTournament = false,
     bool includeSecretSanta = false,
     String? masterType,
+    String? organizationId,
   }) async {
     throw UnimplementedError();
   }

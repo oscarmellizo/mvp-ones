@@ -157,7 +157,7 @@ public class CreateEventUseCase {
         }
 
         try {
-            if (eventQrService != null && saved.isInviteLinkEnabled()) {
+            if (eventQrService != null && saved.getEventCode() != null && !saved.getEventCode().isBlank()) {
                 eventQrService.generateAndUpload(saved);
             }
         } catch (Exception e) {

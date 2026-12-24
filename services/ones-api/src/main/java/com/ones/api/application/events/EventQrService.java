@@ -75,10 +75,12 @@ public class EventQrService {
     public QrResult generateAndUpload(Event event) {
         final String eventId = event.getEventId();
         final Instant eventEndsAt = event.getEndAt();
-        final String url = buildInviteUrl(eventId);
         final String title = normalizeText(event.getTitle(), "Evento");
         final String eventCode = normalizeText(event.getEventCode(), "");
-        final String hash = qrContentHash(url, title, eventCode);
+        if (eventCode.isEmpty() || event.getMode() == Event.Mode.MASTER) {
+            throw new IllegalArgumentException("Only normal events with an event code have an attendee QR");
+        }
+        final String hash = qrContentHash(eventCode, title, eventCode);
 
         final String baseKey = "events/" + eventId + "/qr/";
         final String key1024 = baseKey + "qr-" + hash + "-1024.png";
@@ -87,20 +89,21 @@ public class EventQrService {
 
         try {
             if (!exists(photosBucket, key1024)) {
-                byte[] png1024 = renderQrPng(url, title, eventCode, 1024);
+                byte[] png1024 = renderQrPng(eventCode, title, eventCode, 1024);
                 putPng(photosBucket, key1024, png1024, Duration.ofDays(365), true);
                 log.info("Uploaded event QR 1024: bucket={}, key={}", photosBucket, key1024);
             }
 
             if (!exists(photosBucket, key256)) {
-                byte[] png256 = renderQrPng(url, title, eventCode, 256);
+                byte[] png256 = renderQrPng(eventCode, title, eventCode, 256);
                 putPng(photosBucket, key256, png256, Duration.ofDays(365), true);
                 log.info("Uploaded event QR 256: bucket={}, key={}", photosBucket, key256);
             }
 
-            // Always refresh latest with a short TTL to avoid staleness
-            byte[] pngLatest = renderQrPng(url, title, eventCode, 1024);
-            putPng(photosBucket, keyLatest, pngLatest, Duration.ofMinutes(5), false);
+            if (!latestMatches(keyLatest, hash)) {
+                byte[] pngLatest = renderQrPng(eventCode, title, eventCode, 1024);
+                putPng(photosBucket, keyLatest, pngLatest, Duration.ofMinutes(5), false, Map.of("content-hash", hash));
+            }
 
             return new QrResult(
                     presignedUrl(key1024, eventEndsAt),
@@ -135,12 +138,41 @@ public class EventQrService {
         }
     }
 
+    private boolean latestMatches(String key, String expectedHash) {
+        try {
+            String storedHash = s3.headObject(HeadObjectRequest.builder()
+                    .bucket(photosBucket)
+                    .key(key)
+                    .build()).metadata().get("content-hash");
+            return expectedHash.equals(storedHash);
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) return false;
+            if (e.statusCode() == 403) {
+                log.warn("Unable to inspect latest event QR; refreshing it: key={}", key);
+                return false;
+            }
+            throw e;
+        }
+    }
+
     private void putPng(String bucket, String key, byte[] png, Duration cacheTtl, boolean immutable) {
+        putPng(bucket, key, png, cacheTtl, immutable, Map.of());
+    }
+
+    private void putPng(
+            String bucket,
+            String key,
+            byte[] png,
+            Duration cacheTtl,
+            boolean immutable,
+            Map<String, String> metadata
+    ) {
         PutObjectRequest put = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(key)
                 .contentType("image/png")
                 .cacheControl(buildCacheControl(cacheTtl, immutable))
+                .metadata(metadata)
                 .build();
         s3.putObject(put, RequestBody.fromBytes(png));
     }
@@ -301,9 +333,9 @@ public class EventQrService {
         return value.trim().replaceAll("\\s+", " ");
     }
 
-    static String qrContentHash(String inviteUrl, String title, String eventCode) {
-        return sha256Hex("event-qr-poster-v1\n"
-                + inviteUrl + "\n"
+    static String qrContentHash(String payload, String title, String eventCode) {
+        return sha256Hex("event-qr-poster-v2\n"
+                + payload + "\n"
                 + normalizeText(title, "Evento") + "\n"
                 + normalizeText(eventCode, ""));
     }

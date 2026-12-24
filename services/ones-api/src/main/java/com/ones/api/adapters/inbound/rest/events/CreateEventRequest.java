@@ -19,6 +19,24 @@ public record CreateEventRequest(
         List<String> frameIds,
         Boolean includeTournament,
         Boolean includeSecretSanta,
-        Event.MasterEventType masterType
+        Event.MasterEventType masterType,
+        String organizationId
 ) {
+    public CreateEventRequest(
+            String title,
+            String objective,
+            String location,
+            Instant startAt,
+            Instant endAt,
+            String coverReservationId,
+            List<String> inviteeEmails,
+            Boolean allowGuestInvites,
+            List<String> frameIds,
+            Boolean includeTournament,
+            Boolean includeSecretSanta,
+            Event.MasterEventType masterType
+    ) {
+        this(title, objective, location, startAt, endAt, coverReservationId, inviteeEmails,
+                allowGuestInvites, frameIds, includeTournament, includeSecretSanta, masterType, null);
+    }
 }

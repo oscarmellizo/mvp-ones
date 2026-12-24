@@ -32,9 +32,11 @@ import com.ones.api.application.photos.ports.PhotoProcessingQueue;
 import com.ones.api.application.photos.ports.PhotoDateResolutionQueue;
 import com.ones.api.application.users.ports.PreferredNamesCacheRepository;
 import com.ones.api.application.users.GetUserByIdUseCase;
+import com.ones.api.application.professionalprofiles.ProfessionalProfilesService;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.invitations.Invitation;
 import com.ones.api.domain.photos.Photo;
+import com.ones.api.domain.photos.PhotoOrigin;
 import com.ones.api.domain.users.User;
 
 @Service
@@ -56,6 +58,7 @@ public class PhotosService {
     private final CloudFrontSignedUrlService cloudFrontSignedUrlService;
     private final ShortPhotoShareLinkService shortPhotoShareLinkService;
     private final Clock clock;
+    private ProfessionalProfilesService professionalProfilesService;
 
     private final String photosBucket;
     private final long putPresignTtlMinutes;
@@ -152,6 +155,11 @@ public class PhotosService {
         this.photoDateResolutionQueue = queue;
     }
 
+    @Autowired(required = false)
+    public void setProfessionalProfilesService(ProfessionalProfilesService service) {
+        this.professionalProfilesService = service;
+    }
+
     public Photo complete(
             String requesterUserId,
             String requesterEmail,
@@ -191,6 +199,10 @@ public class PhotosService {
         );
 
         String ownerName = resolvePreferredName(requesterUserId, requesterEmail);
+        PhotoOrigin origin = professionalProfilesService != null
+                && professionalProfilesService.isProfessionalPhotographerForEvent(requesterUserId, eventId)
+                ? PhotoOrigin.PROFESSIONAL
+                : PhotoOrigin.STANDARD;
 
         Photo photo = new Photo(
                 photoId,
@@ -205,7 +217,12 @@ public class PhotosService {
                 ownerName,
                 requesterUserId,
                 ownerName,
-                true
+                true,
+                0,
+                null,
+                null,
+                null,
+                origin
         );
 
         Photo completed = photosRepository.completeUpload(photo);
@@ -522,7 +539,8 @@ public class PhotosService {
                             p.getProcessingAttempts(),
                             p.getProcessingErrorCode(),
                             "failed".equalsIgnoreCase(p.getStatus())
-                                    && isProcessingErrorRetryable(p.getProcessingErrorCode())
+                                    && isProcessingErrorRetryable(p.getProcessingErrorCode()),
+                            p.getOrigin().name()
                     ));
                 }
             }
@@ -693,7 +711,8 @@ public class PhotosService {
                             p.getProcessingAttempts(),
                             p.getProcessingErrorCode(),
                             "failed".equalsIgnoreCase(p.getStatus())
-                                    && isProcessingErrorRetryable(p.getProcessingErrorCode())
+                                    && isProcessingErrorRetryable(p.getProcessingErrorCode()),
+                            p.getOrigin().name()
                     ));
                 }
             }
@@ -846,7 +865,8 @@ public class PhotosService {
                         existing.getProcessingAttempts(),
                         existing.getProcessingErrorCode(),
                         existing.getProcessingLeaseUntilEpoch(),
-                        existing.getProcessingRetryAtEpoch()
+                        existing.getProcessingRetryAtEpoch(),
+                        existing.getOrigin()
                 );
 
                 updated.add(photosRepository.upsert(next));
@@ -894,7 +914,8 @@ public class PhotosService {
                     existing.getProcessingAttempts(),
                     existing.getProcessingErrorCode(),
                     existing.getProcessingLeaseUntilEpoch(),
-                    existing.getProcessingRetryAtEpoch()
+                    existing.getProcessingRetryAtEpoch(),
+                    existing.getOrigin()
             );
 
             updated.add(photosRepository.upsert(next));
@@ -962,7 +983,8 @@ public class PhotosService {
                             existing.getProcessingAttempts(),
                             existing.getProcessingErrorCode(),
                             existing.getProcessingLeaseUntilEpoch(),
-                            existing.getProcessingRetryAtEpoch()
+                            existing.getProcessingRetryAtEpoch(),
+                            existing.getOrigin()
                     );
                     updated.add(photosRepository.upsert(next));
                 } else {
@@ -991,7 +1013,8 @@ public class PhotosService {
                         existing.getProcessingAttempts(),
                         existing.getProcessingErrorCode(),
                         existing.getProcessingLeaseUntilEpoch(),
-                        existing.getProcessingRetryAtEpoch()
+                        existing.getProcessingRetryAtEpoch(),
+                        existing.getOrigin()
                 );
                 updated.add(photosRepository.upsert(next));
                 continue;
@@ -1046,7 +1069,8 @@ public class PhotosService {
                     existing.getProcessingAttempts(),
                     existing.getProcessingErrorCode(),
                     existing.getProcessingLeaseUntilEpoch(),
-                    existing.getProcessingRetryAtEpoch()
+                    existing.getProcessingRetryAtEpoch(),
+                    existing.getOrigin()
             );
 
             updated.add(photosRepository.upsert(next));
@@ -1112,7 +1136,8 @@ public class PhotosService {
                 existing.getProcessingAttempts(),
                 null,
                 null,
-                null
+                null,
+                existing.getOrigin()
         );
 
         return photosRepository.upsert(updated);
@@ -1300,6 +1325,28 @@ public class PhotosService {
             String s3KeyOriginal,
             Instant createdAt
     ) {
+        return recoverOrphanedPhotoInternal(eventId, photoId, s3KeyOriginal, createdAt, null);
+    }
+
+    public PhotoRecoveryResult recoverOrphanedPhotoInternal(
+            String eventId,
+            String photoId,
+            String s3KeyOriginal,
+            Instant createdAt,
+            String originalFilename
+    ) {
+        return recoverOrphanedPhotoInternal(
+                eventId, photoId, s3KeyOriginal, createdAt, originalFilename, null);
+    }
+
+    public PhotoRecoveryResult recoverOrphanedPhotoInternal(
+            String eventId,
+            String photoId,
+            String s3KeyOriginal,
+            Instant createdAt,
+            String originalFilename,
+            PhotoOrigin trustedOrigin
+    ) {
         require(eventId, "eventId");
         require(photoId, "photoId");
         require(s3KeyOriginal, "s3KeyOriginal");
@@ -1339,6 +1386,14 @@ public class PhotosService {
         }
 
         Instant now = Instant.now(clock);
+        String safeFilename = sanitizeOriginalFilename(originalFilename);
+        String ownerName = resolvePreferredName(guestId, null);
+        PhotoOrigin origin = trustedOrigin != null
+                ? trustedOrigin
+                : professionalProfilesService != null
+                && professionalProfilesService.isProfessionalPhotographerForEvent(guestId, resolvedEventId)
+                ? PhotoOrigin.PROFESSIONAL
+                : PhotoOrigin.STANDARD;
         Photo candidate = new Photo(
                 resolvedPhotoId,
                 resolvedEventId,
@@ -1349,12 +1404,34 @@ public class PhotosService {
                 resolvedKey,
                 null,
                 null,
-                null,
+                ownerName,
                 guestId,
+                ownerName,
+                true,
+                0,
                 null,
-                true
+                null,
+                null,
+                origin
         );
         Photo recovered = photosRepository.completeUpload(candidate);
+        if (photoDateResolutionQueue != null && photoDateResolutionQueue.isConfigured()) {
+            if (safeFilename != null) {
+                if (photosRepository.markDateResolutionPending(
+                        recovered.getEventId(), recovered.getPhotoId(), "batch-upload")) {
+                    try {
+                        photoDateResolutionQueue.enqueue(new PhotoDateResolutionQueue.Job(
+                                recovered.getEventId(), recovered.getPhotoId(), safeFilename, null, 0));
+                    } catch (RuntimeException e) {
+                        log.warn("photo_batch_date_resolution_enqueue_failed eventId={} photoId={} error={}",
+                                resolvedEventId, resolvedPhotoId, e.getClass().getSimpleName());
+                    }
+                }
+            } else {
+                photosRepository.markDateResolutionNotNeeded(
+                        recovered.getEventId(), recovered.getPhotoId(), "batch-upload");
+            }
+        }
         boolean manualRetry = "failed".equalsIgnoreCase(recovered.getStatus());
         if (!"ready".equalsIgnoreCase(recovered.getStatus())) {
             photoProcessingQueue.enqueue(new PhotoProcessingQueue.Job(
@@ -1693,7 +1770,8 @@ public class PhotosService {
             boolean likedByMe,
             int processingAttempts,
             String processingErrorCode,
-            boolean processingRetryable
+            boolean processingRetryable,
+            String photoOrigin
     ) {
     }
 }

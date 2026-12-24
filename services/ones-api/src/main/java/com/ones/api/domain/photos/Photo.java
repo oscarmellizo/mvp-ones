@@ -27,6 +27,7 @@ public class Photo {
     private final String processingErrorCode;
     private final Long processingLeaseUntilEpoch;
     private final Long processingRetryAtEpoch;
+    private final PhotoOrigin origin;
 
     public Photo(
             String photoId,
@@ -40,7 +41,7 @@ public class Photo {
             String s3KeySmall
     ) {
         this(photoId, eventId, guestId, createdAt, uploadedAt, status, s3KeyOriginal, s3KeyMedium, s3KeySmall,
-                null, null, null, false, 0, null, null, null);
+                null, null, null, false, 0, null, null, null, null);
     }
 
     public Photo(
@@ -58,7 +59,7 @@ public class Photo {
             String sharedByName
     ) {
         this(photoId, eventId, guestId, createdAt, uploadedAt, status, s3KeyOriginal, s3KeyMedium, s3KeySmall,
-                ownerName, sharedByUserId, sharedByName, false, 0, null, null, null);
+                ownerName, sharedByUserId, sharedByName, false, 0, null, null, null, null);
     }
 
     public Photo(
@@ -77,7 +78,7 @@ public class Photo {
             boolean shared
     ) {
         this(photoId, eventId, guestId, createdAt, uploadedAt, status, s3KeyOriginal, s3KeyMedium, s3KeySmall,
-                ownerName, sharedByUserId, sharedByName, shared, 0, null, null, null);
+                ownerName, sharedByUserId, sharedByName, shared, 0, null, null, null, null);
     }
 
     public Photo(
@@ -102,7 +103,33 @@ public class Photo {
         this(photoId, PhotoOwner.event(eventId), guestId, createdAt, uploadedAt, status,
                 s3KeyOriginal, s3KeyMedium, s3KeySmall, ownerName, sharedByUserId, sharedByName,
                 shared, processingAttempts, processingErrorCode, processingLeaseUntilEpoch,
-                processingRetryAtEpoch);
+                processingRetryAtEpoch, null);
+    }
+
+    public Photo(
+            String photoId,
+            String eventId,
+            String guestId,
+            Instant createdAt,
+            Instant uploadedAt,
+            String status,
+            String s3KeyOriginal,
+            String s3KeyMedium,
+            String s3KeySmall,
+            String ownerName,
+            String sharedByUserId,
+            String sharedByName,
+            boolean shared,
+            int processingAttempts,
+            String processingErrorCode,
+            Long processingLeaseUntilEpoch,
+            Long processingRetryAtEpoch,
+            PhotoOrigin origin
+    ) {
+        this(photoId, PhotoOwner.event(eventId), guestId, createdAt, uploadedAt, status,
+                s3KeyOriginal, s3KeyMedium, s3KeySmall, ownerName, sharedByUserId, sharedByName,
+                shared, processingAttempts, processingErrorCode, processingLeaseUntilEpoch,
+                processingRetryAtEpoch, origin);
     }
 
     public Photo(
@@ -124,6 +151,31 @@ public class Photo {
             Long processingLeaseUntilEpoch,
             Long processingRetryAtEpoch
     ) {
+        this(photoId, owner, guestId, createdAt, uploadedAt, status, s3KeyOriginal, s3KeyMedium,
+                s3KeySmall, ownerName, sharedByUserId, sharedByName, shared, processingAttempts,
+                processingErrorCode, processingLeaseUntilEpoch, processingRetryAtEpoch, null);
+    }
+
+    public Photo(
+            String photoId,
+            PhotoOwner owner,
+            String guestId,
+            Instant createdAt,
+            Instant uploadedAt,
+            String status,
+            String s3KeyOriginal,
+            String s3KeyMedium,
+            String s3KeySmall,
+            String ownerName,
+            String sharedByUserId,
+            String sharedByName,
+            boolean shared,
+            int processingAttempts,
+            String processingErrorCode,
+            Long processingLeaseUntilEpoch,
+            Long processingRetryAtEpoch,
+            PhotoOrigin origin
+    ) {
         this.photoId = Objects.requireNonNull(photoId);
         this.owner = Objects.requireNonNull(owner);
         this.eventId = owner.type() == PhotoOwner.Type.EVENT ? owner.id() : null;
@@ -143,6 +195,7 @@ public class Photo {
         this.processingErrorCode = processingErrorCode;
         this.processingLeaseUntilEpoch = processingLeaseUntilEpoch;
         this.processingRetryAtEpoch = processingRetryAtEpoch;
+        this.origin = origin == null ? PhotoOrigin.fromStoredValue(null, ownerName) : origin;
     }
 
     public String getPhotoId() {
@@ -227,5 +280,9 @@ public class Photo {
 
     public Long getProcessingRetryAtEpoch() {
         return processingRetryAtEpoch;
+    }
+
+    public PhotoOrigin getOrigin() {
+        return origin;
     }
 }

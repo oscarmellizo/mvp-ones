@@ -40,6 +40,436 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /v1/professional-profile-images/presign:
+    post:
+      operationId: presignProfessionalProfileImage
+      summary: Create a private direct-upload URL for a professional profile image
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfessionalProfileImageUploadRequest'
+      responses:
+        '200':
+          description: Presigned image upload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfessionalProfileImagePresignResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/users/me/professional-profiles:
+    get:
+      operationId: listMyProfessionalProfiles
+      summary: List active and inactive personal professional profiles
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Personal profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProfessionalProfile'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/users/me/professional-profiles/{role}:
+    put:
+      operationId: saveMyProfessionalProfile
+      summary: Activate or update a personal professional profile
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: role
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ProfessionalRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfessionalProfileUpdate'
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfessionalProfile'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/organizations:
+    post:
+      operationId: createOrganization
+      summary: Create a company profile and link the authenticated owner
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrganizationRequest'
+      responses:
+        '201':
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Organization'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/organizations/me:
+    get:
+      operationId: listMyOrganizations
+      summary: List companies the authenticated user belongs to
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Organizations and the caller's management permission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationViewPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/organizations/{organizationId}/members:
+    parameters:
+      - name: organizationId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      operationId: listOrganizationMembers
+      summary: List organization members (owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembershipPage'
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: addOrganizationMember
+      summary: Link an existing Ones account by email (owner only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddOrganizationMemberRequest'
+      responses:
+        '201':
+          description: Member linked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationMembership'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/organizations/{organizationId}/members/{userId}:
+    delete:
+      operationId: removeOrganizationMember
+      summary: Remove a member (owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: organizationId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Member removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/organizations/{organizationId}/professional-profiles/{role}:
+    put:
+      operationId: saveOrganizationProfessionalProfile
+      summary: Activate or update an organization professional profile (owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: organizationId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: role
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/ProfessionalRole'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfessionalProfileUpdate'
+      responses:
+        '200':
+          description: Saved profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfessionalProfile'
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/users/me/professional-notifications:
+    get:
+      operationId: listProfessionalNotifications
+      summary: List event professional assignments shown in the notification bell
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Professional assignment notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProfessionalNotification'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/events/{eventId}/professionals/lookup:
+    get:
+      operationId: lookupEventProfessionals
+      summary: Find eligible personal and company profiles by registered Ones email (event owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: email
+          in: query
+          required: true
+          schema: { type: string, format: email }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Eligible provider profile choices
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProviderChoicePage'
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/professionals:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      operationId: listEventProfessionals
+      summary: List current active professional profiles associated with an event
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current event professional providers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventProfessionalView'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      operationId: addEventProfessional
+      summary: Associate an eligible registered provider immediately (event owner only)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddEventProfessionalRequest'
+      responses:
+        '201':
+          description: Provider associated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventProfessionalAssociation'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/professionals/{associationKey}:
+    delete:
+      operationId: removeEventProfessional
+      summary: Remove an associated provider (event owner only)
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: associationKey
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Provider removed }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/photo-batches:
+    post:
+      operationId: createEventPhotoBatchUpload
+      summary: Start a resumable multipart ZIP upload for event photos
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePhotoBatchRequest'
+      responses:
+        '201':
+          description: Multipart upload session initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoBatchUploadSession'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/photo-batches/{batchId}/parts/{partNumber}/presign:
+    get:
+      operationId: presignEventPhotoBatchPart
+      summary: Refresh a presigned URL for one multipart part
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: partNumber
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200':
+          description: Presigned multipart PUT URL
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoBatchPresignedPart'
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/photo-batches/{batchId}/complete:
+    post:
+      operationId: completeEventPhotoBatchUpload
+      summary: Complete multipart upload and enqueue asynchronous ZIP extraction
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompletePhotoBatchRequest'
+      responses:
+        '202':
+          description: ZIP accepted for asynchronous processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoBatch'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/photo-batches/{batchId}:
+    get:
+      operationId: getEventPhotoBatchStatus
+      summary: Get upload and processing progress for an event photo batch
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current batch status and counters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoBatch'
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      operationId: cancelEventPhotoBatchUpload
+      summary: Abort an unfinished multipart photo ZIP upload
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '204': { description: Multipart upload cancelled }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/events/{eventId}/photo-batches/{batchId}/entries:
+    get:
+      operationId: listEventPhotoBatchEntries
+      summary: List imported, skipped, and failed ZIP entries with an opaque cursor
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/EventId'
+        - name: batchId
+          in: path
+          required: true
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: nextToken
+          in: query
+          schema: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Paginated ZIP entry results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoBatchEntryPage'
+        '403': { $ref: '#/components/responses/Forbidden' }
   /v1/collections:
     get:
       operationId: listCollections
@@ -3150,6 +3580,10 @@ components:
           nullable: true
           enum: [RACE]
           description: Create a platform-managed Master Event. Restricted to Ones administrators.
+        organizationId:
+          type: string
+          nullable: true
+          description: Optional company identity selected by a member when creating an event as that company.
 
     Invitation:
       type: object
@@ -3730,7 +4164,7 @@ components:
 
     EventPhotoListItem:
       type: object
-      required: [photoId, createdAt, status, shared]
+      required: [photoId, createdAt, status, shared, photoOrigin]
       properties:
         photoId:
           type: string
@@ -3761,12 +4195,286 @@ components:
         ownerName:
           type: string
           nullable: true
+        photoOrigin:
+          $ref: '#/components/schemas/PhotoOrigin'
+          description: Backend-assigned photo provenance; missing values are legacy standard/official rows.
         sharedByUserId:
           type: string
           nullable: true
         sharedByName:
           type: string
           nullable: true
+
+    ProfessionalRole:
+      type: string
+      enum: [PHOTOGRAPHER, ORGANIZER]
+
+    PhotoOrigin:
+      type: string
+      enum: [STANDARD, PROFESSIONAL, ONES_OFFICIAL]
+
+    ProfessionalProfileUpdate:
+      type: object
+      required: [active]
+      properties:
+        active: { type: boolean }
+        displayName: { type: string, maxLength: 120, nullable: true }
+        description: { type: string, maxLength: 4000, nullable: true }
+        offerings: { type: string, maxLength: 2000, nullable: true }
+        website: { type: string, maxLength: 2048, nullable: true }
+        phoneNumbers:
+          type: array
+          maxItems: 5
+          items: { type: string, maxLength: 64 }
+        socialLinks:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 2048 }
+        imageKeys:
+          type: array
+          maxItems: 12
+          items: { type: string, maxLength: 512 }
+
+    ProfessionalProfile:
+      allOf:
+        - $ref: '#/components/schemas/ProfessionalProfileUpdate'
+        - type: object
+          required: [ownerType, ownerId, role, updatedAt, version]
+          properties:
+            ownerType: { type: string, enum: [USER, ORG] }
+            ownerId: { type: string }
+            role: { $ref: '#/components/schemas/ProfessionalRole' }
+            updatedAt: { type: string, format: date-time }
+            version: { type: integer, format: int64 }
+            imageUrls:
+              type: array
+              description: Short-lived signed URLs corresponding to imageKeys, refreshed on profile reads.
+              items: { type: string, format: uri }
+
+    ProfessionalProfileImageUploadRequest:
+      type: object
+      required: [ownerType, ownerId, role, filename, contentType, sizeBytes]
+      properties:
+        ownerType: { type: string, enum: [USER, ORG] }
+        ownerId: { type: string }
+        role: { $ref: '#/components/schemas/ProfessionalRole' }
+        filename: { type: string, maxLength: 255 }
+        contentType: { type: string, enum: [image/jpeg, image/png, image/webp] }
+        sizeBytes: { type: integer, format: int64, minimum: 1, maximum: 5242880 }
+
+    ProfessionalProfileImagePresignResponse:
+      type: object
+      required: [imageKey, uploadUrl, expiresAt]
+      properties:
+        imageKey: { type: string }
+        uploadUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+
+    CreatePhotoBatchRequest:
+      type: object
+      required: [filename, compressedSizeBytes]
+      properties:
+        filename: { type: string, maxLength: 255 }
+        compressedSizeBytes: { type: integer, format: int64, minimum: 1, maximum: 500000000 }
+
+    PhotoBatchUploadSession:
+      type: object
+      required: [batchId, uploadId, objectKey, partSizeBytes, partCount, partUrlExpiresAt]
+      properties:
+        batchId: { type: string, format: uuid }
+        uploadId: { type: string }
+        objectKey: { type: string }
+        partSizeBytes: { type: integer, format: int64 }
+        partCount: { type: integer, minimum: 1, maximum: 50 }
+        partUrlExpiresAt: { type: string, format: date-time }
+
+    PhotoBatchPresignedPart:
+      type: object
+      required: [partNumber, url, expiresAt]
+      properties:
+        partNumber: { type: integer, minimum: 1, maximum: 50 }
+        url: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+
+    CompletePhotoBatchRequest:
+      type: object
+      required: [parts]
+      properties:
+        parts:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            required: [partNumber, etag]
+            properties:
+              partNumber: { type: integer, minimum: 1, maximum: 50 }
+              etag: { type: string }
+
+    PhotoBatch:
+      type: object
+      required: [batchId, eventId, uploaderUserId, objectKey, originalFilename, compressedSizeBytes,
+                 professionalUploader, status, acceptedCount, skippedCount, failedCount, totalEntries,
+                 createdAt, updatedAt]
+      properties:
+        batchId: { type: string, format: uuid }
+        eventId: { type: string }
+        uploaderUserId: { type: string }
+        objectKey: { type: string }
+        originalFilename: { type: string }
+        compressedSizeBytes: { type: integer, format: int64 }
+        professionalUploader: { type: boolean }
+        status:
+          type: string
+          enum: [UPLOADING, QUEUED, PROCESSING, COMPLETED, PARTIAL, FAILED, CANCELLED]
+        acceptedCount: { type: integer, minimum: 0 }
+        skippedCount: { type: integer, minimum: 0 }
+        failedCount: { type: integer, minimum: 0 }
+        totalEntries: { type: integer, minimum: 0 }
+        errorSummary: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    PhotoBatchEntry:
+      type: object
+      required: [entryKey, photoId, originalFilename, status, updatedAt]
+      properties:
+        entryKey: { type: string }
+        photoId: { type: string }
+        originalFilename: { type: string }
+        status: { type: string, enum: [COMPLETED, SKIPPED, FAILED] }
+        reason: { type: string, nullable: true }
+        updatedAt: { type: string, format: date-time }
+
+    PhotoBatchEntryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/PhotoBatchEntry' }
+        nextToken: { type: string, nullable: true }
+
+    CreateOrganizationRequest:
+      type: object
+      required: [displayName]
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+
+    Organization:
+      type: object
+      required: [organizationId, ownerUserId, displayName, active, createdAt, updatedAt]
+      properties:
+        organizationId: { type: string }
+        ownerUserId: { type: string }
+        displayName: { type: string }
+        active: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    OrganizationView:
+      type: object
+      required: [organization, owner, profiles]
+      properties:
+        organization: { $ref: '#/components/schemas/Organization' }
+        owner: { type: boolean }
+        profiles:
+          type: array
+          items: { $ref: '#/components/schemas/ProfessionalProfile' }
+
+    OrganizationViewPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrganizationView' }
+        nextToken: { type: string, nullable: true }
+
+    OrganizationMembership:
+      type: object
+      required: [organizationId, userId, createdAt]
+      properties:
+        organizationId: { type: string }
+        userId: { type: string }
+        email: { type: string, format: email, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    OrganizationMembershipPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/OrganizationMembership' }
+        nextToken: { type: string, nullable: true }
+
+    AddOrganizationMemberRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    ProviderChoice:
+      type: object
+      required: [ownerType, ownerId, ownerName, role, recipientUserId]
+      properties:
+        ownerType: { type: string, enum: [USER, ORG] }
+        ownerId: { type: string }
+        ownerName: { type: string }
+        profileDisplayName: { type: string, nullable: true }
+        role: { $ref: '#/components/schemas/ProfessionalRole' }
+        recipientUserId: { type: string }
+
+    ProviderChoicePage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ProviderChoice' }
+        nextToken: { type: string, nullable: true }
+
+    AddEventProfessionalRequest:
+      type: object
+      required: [email, ownerType, ownerId, role]
+      properties:
+        email: { type: string, format: email }
+        ownerType: { type: string, enum: [USER, ORG] }
+        ownerId: { type: string }
+        role: { $ref: '#/components/schemas/ProfessionalRole' }
+
+    EventProfessionalAssociation:
+      type: object
+      required: [eventId, associationKey, ownerType, ownerId, role, assignedBy, assignedAt]
+      properties:
+        eventId: { type: string }
+        associationKey: { type: string }
+        ownerType: { type: string, enum: [USER, ORG] }
+        ownerId: { type: string }
+        role: { $ref: '#/components/schemas/ProfessionalRole' }
+        assignedBy: { type: string }
+        notifiedUserId: { type: string, nullable: true }
+        assignedAt: { type: string, format: date-time }
+
+    ProfessionalNotification:
+      allOf:
+        - $ref: '#/components/schemas/EventProfessionalAssociation'
+        - type: object
+          properties:
+            eventTitle: { type: string, nullable: true }
+
+    EventProfessionalView:
+      type: object
+      required: [association, profile, ownerName]
+      properties:
+        association: { $ref: '#/components/schemas/EventProfessionalAssociation' }
+        profile: { $ref: '#/components/schemas/ProfessionalProfile' }
+        organization:
+          allOf:
+            - $ref: '#/components/schemas/Organization'
+          nullable: true
+        ownerName: { type: string }
 
     InviteEventGuestsRequest:
       type: object

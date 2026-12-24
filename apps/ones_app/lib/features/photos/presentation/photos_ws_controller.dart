@@ -6,6 +6,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 class PhotosWsController extends ChangeNotifier {
   final String wsUrl;
+  final StreamController<PhotoBatchProgress> _batchProgressController =
+      StreamController<PhotoBatchProgress>.broadcast();
 
   WebSocketChannel? _channel;
   StreamSubscription? _sub;
@@ -20,11 +22,22 @@ class PhotosWsController extends ChangeNotifier {
 
   void Function(String eventId, String photoId)? onPhotoReady;
   void Function(String eventId, String photoId)? onPhotoDateResolved;
+  void Function(
+    String eventId,
+    String batchId,
+    int acceptedCount,
+    int skippedCount,
+    int failedCount,
+    int totalEntries,
+    String status,
+  )? onPhotoBatchProgress;
 
   PhotosWsController({required this.wsUrl});
 
   bool get connected => _connected;
   bool get connecting => _connecting;
+  Stream<PhotoBatchProgress> get batchProgress =>
+      _batchProgressController.stream;
 
   void setIdToken(String? token) {
     _idToken = token;
@@ -83,6 +96,31 @@ class PhotosWsController extends ChangeNotifier {
               final photoId = data['photoId'];
               if (eventId is String && photoId is String) {
                 onPhotoDateResolved?.call(eventId, photoId);
+              }
+            } else if (data['type'] == 'photo.batch_progress') {
+              final eventId = data['eventId'];
+              final batchId = data['batchId'];
+              final status = data['status'];
+              if (eventId is String && batchId is String && status is String) {
+                final progress = PhotoBatchProgress(
+                  eventId: eventId,
+                  batchId: batchId,
+                  acceptedCount: (data['acceptedCount'] as num?)?.toInt() ?? 0,
+                  skippedCount: (data['skippedCount'] as num?)?.toInt() ?? 0,
+                  failedCount: (data['failedCount'] as num?)?.toInt() ?? 0,
+                  totalEntries: (data['totalEntries'] as num?)?.toInt() ?? 0,
+                  status: status,
+                );
+                _batchProgressController.add(progress);
+                onPhotoBatchProgress?.call(
+                  eventId,
+                  batchId,
+                  progress.acceptedCount,
+                  progress.skippedCount,
+                  progress.failedCount,
+                  progress.totalEntries,
+                  status,
+                );
               }
             }
           } catch (_) {
@@ -180,6 +218,7 @@ class PhotosWsController extends ChangeNotifier {
   @override
   void dispose() {
     unawaited(disconnect());
+    unawaited(_batchProgressController.close());
     super.dispose();
   }
 
@@ -230,4 +269,24 @@ class PhotosWsController extends ChangeNotifier {
       queryParameters: {'token': token},
     );
   }
+}
+
+class PhotoBatchProgress {
+  final String eventId;
+  final String batchId;
+  final int acceptedCount;
+  final int skippedCount;
+  final int failedCount;
+  final int totalEntries;
+  final String status;
+
+  const PhotoBatchProgress({
+    required this.eventId,
+    required this.batchId,
+    required this.acceptedCount,
+    required this.skippedCount,
+    required this.failedCount,
+    required this.totalEntries,
+    required this.status,
+  });
 }

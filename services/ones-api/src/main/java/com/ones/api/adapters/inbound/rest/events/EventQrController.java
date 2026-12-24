@@ -1,7 +1,9 @@
 package com.ones.api.adapters.inbound.rest.events;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -36,6 +38,7 @@ public class EventQrController {
         if (!event.getOwnerId().equals(userId)) {
             throw new com.ones.api.application.events.EventForbiddenException(eventId);
         }
+        requireNormalQrEvent(event);
         EventQrService.QrResult r = eventQrService.generateAndUpload(event);
         return ResponseEntity.ok(new QrResponse(r.urlLarge(), r.urlSmall(), r.urlLatest(), r.hash()));
     }
@@ -45,8 +48,16 @@ public class EventQrController {
         String userId = authentication.getName();
         String email = resolveEmail(authentication);
         Event event = getEventUseCase.execute(userId, email, eventId);
-        String url = eventQrService.latestPublicUrl(event);
-        return ResponseEntity.ok(new QrResponse(url, null, url, null));
+        requireNormalQrEvent(event);
+        EventQrService.QrResult result = eventQrService.generateAndUpload(event);
+        return ResponseEntity.ok(new QrResponse(
+                result.urlLarge(), result.urlSmall(), result.urlLatest(), result.hash()));
+    }
+
+    private static void requireNormalQrEvent(Event event) {
+        if (event.getMode() == Event.Mode.MASTER || event.getEventCode() == null || event.getEventCode().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "QR is not available for this event");
+        }
     }
 
     private String resolveEmail(Authentication authentication) {

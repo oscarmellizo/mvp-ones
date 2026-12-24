@@ -35,6 +35,7 @@ abstract interface class EventsRepository {
     bool includeTournament = false,
     bool includeSecretSanta = false,
     String? masterType,
+    String? organizationId,
   });
 
   Future<Event> updateEvent({

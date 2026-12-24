@@ -22,4 +22,25 @@ void main() {
     expect(star.size, 16);
     expect(find.bySemanticsLabel('Fotografía oficial'), findsOneWidget);
   });
+
+  testWidgets('labels professional uploads without changing official fallback',
+      (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Row(
+          children: [
+            OfficialPhotoStar(
+              ownerName: 'Fotografía oficial',
+              photoOrigin: 'PROFESSIONAL',
+            ),
+            OfficialPhotoStar(ownerName: 'Luis', photoOrigin: 'STANDARD'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('Foto profesional'), findsOneWidget);
+    expect(find.byTooltip('Foto profesional'), findsOneWidget);
+    expect(find.byIcon(Icons.star), findsOneWidget);
+  });
 }

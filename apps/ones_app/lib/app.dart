@@ -49,6 +49,7 @@ import 'features/photos/adapters/local/photo_storage.dart';
 import 'features/photos/adapters/local/photo_upload_db.dart';
 import 'features/photos/presentation/photos_upload_controller.dart';
 import 'features/photos/presentation/photos_ws_controller.dart';
+import 'features/professional_profiles/adapters/api/professional_profiles_api.dart';
 import 'features/users/adapters/api/users_api_repository.dart';
 import 'features/collections/adapters/api/collections_api_repository.dart';
 import 'features/collections/adapters/api/collection_covers_api_repository.dart';
@@ -208,6 +209,7 @@ class OnesApp extends StatelessWidget {
 
     final eventPhotosApi = EventPhotosApi(apiFactory);
     final eventPhotosGalleryApi = EventPhotosApi(apiFactory);
+    final professionalProfilesApi = ProfessionalProfilesApi(apiFactory);
     // NOTE: PhotosGalleryController is NOT registered here as a global singleton.
     // Each EventDetailPage creates its own instance to guarantee per-event isolation.
     final photoUploadDb = PhotoUploadDb();
@@ -457,12 +459,14 @@ class OnesApp extends StatelessWidget {
           create: (_) => InvitationsController(
             repository: invitationsRepository,
             collectionsRepository: collectionsRepository,
+            professionalProfilesApi: professionalProfilesApi,
           ),
           update: (_, auth, inv) {
             final controller = inv ??
                 InvitationsController(
                   repository: invitationsRepository,
                   collectionsRepository: collectionsRepository,
+                  professionalProfilesApi: professionalProfilesApi,
                 );
             controller.setIdToken(auth.idToken);
             return controller;
@@ -489,6 +493,12 @@ class OnesApp extends StatelessWidget {
           update: (_, auth, __) {
             eventPhotosGalleryApi.setIdToken(auth.idToken);
             return eventPhotosGalleryApi;
+          },
+        ),
+        ProxyProvider<AuthController, ProfessionalProfilesApi>(
+          update: (_, auth, __) {
+            professionalProfilesApi.setIdToken(auth.idToken);
+            return professionalProfilesApi;
           },
         ),
         ChangeNotifierProxyProvider<AuthController, PhotosWsController>(

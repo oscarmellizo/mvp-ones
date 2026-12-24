@@ -5,10 +5,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../adapters/api/invitations_api_repository.dart';
 import '../../collections/adapters/api/collections_api_repository.dart';
 import '../../collections/domain/collection_invitation.dart';
+import '../../professional_profiles/adapters/api/professional_profiles_api.dart';
 
 class InvitationsController extends ChangeNotifier {
   final InvitationsApiRepository repository;
   final CollectionsApiRepository? collectionsRepository;
+  final ProfessionalProfilesApi? professionalProfilesApi;
 
   String? _idToken;
 
@@ -17,27 +19,35 @@ class InvitationsController extends ChangeNotifier {
 
   List<api.Invitation> _items = const [];
   List<CollectionInvitation> _collectionItems = const [];
+  List<Map<String, dynamic>> _professionalItems = const [];
   String? _collectionNextToken;
   bool _collectionHasMore = false;
   Object? _collectionError;
+  Object? _professionalError;
 
   static const _seenKey = 'ones.invitations.seenEventIds';
   static const _seenCollectionKey =
       'ones.invitations.seenCollectionInvitationIds';
+  static const _seenProfessionalKey =
+      'ones.invitations.seenProfessionalAssociationIds';
   Set<String> _seenEventIds = const {};
   Set<String> _seenCollectionInvitationIds = const {};
+  Set<String> _seenProfessionalAssociationIds = const {};
   bool _seenLoaded = false;
 
   InvitationsController({
     required this.repository,
     this.collectionsRepository,
+    this.professionalProfilesApi,
   });
 
   bool get loading => _loading;
   Object? get error => _error;
   List<api.Invitation> get items => _items;
   List<CollectionInvitation> get collectionItems => _collectionItems;
+  List<Map<String, dynamic>> get professionalItems => _professionalItems;
   Object? get collectionError => _collectionError;
+  Object? get professionalError => _professionalError;
   bool get collectionHasMore => _collectionHasMore;
 
   int get unreadCount {
@@ -48,7 +58,12 @@ class InvitationsController extends ChangeNotifier {
     final collectionCount = _collectionItems
         .where((i) => !_seenCollectionInvitationIds.contains(i.seenId))
         .length;
-    final count = eventCount + collectionCount;
+    final professionalCount = _professionalItems
+        .where((item) => !_seenProfessionalAssociationIds.contains(
+              _professionalSeenId(item),
+            ))
+        .length;
+    final count = eventCount + collectionCount + professionalCount;
     return _collectionHasMore && count < 100 ? 100 : count;
   }
 
@@ -56,16 +71,20 @@ class InvitationsController extends ChangeNotifier {
     if (_idToken == token) {
       repository.setIdToken(token);
       collectionsRepository?.setIdToken(token);
+      professionalProfilesApi?.setIdToken(token);
       return;
     }
     _idToken = token;
     repository.setIdToken(token);
     collectionsRepository?.setIdToken(token);
+    professionalProfilesApi?.setIdToken(token);
     _items = const [];
     _collectionItems = const [];
+    _professionalItems = const [];
     _collectionNextToken = null;
     _collectionHasMore = false;
     _collectionError = null;
+    _professionalError = null;
     _error = null;
     notifyListeners();
   }
@@ -85,6 +104,7 @@ class InvitationsController extends ChangeNotifier {
       await _ensureSeenLoaded();
       Object? eventError;
       Object? collectionError;
+      Object? professionalError;
       final collections = collectionsRepository;
 
       Future<void> loadEventInvitations() async {
@@ -116,13 +136,32 @@ class InvitationsController extends ChangeNotifier {
         }
       }
 
+      Future<void> loadProfessionalNotifications() async {
+        final api = professionalProfilesApi;
+        if (api == null) {
+          _professionalItems = const [];
+          return;
+        }
+        try {
+          _professionalItems = await api.listProfessionalNotifications();
+        } catch (error) {
+          professionalError = error;
+          if (kDebugMode) {
+            debugPrint('professional_notifications_list_failed: $error');
+          }
+        }
+      }
+
       _collectionError = null;
+      _professionalError = null;
       await Future.wait([
         loadEventInvitations(),
         loadCollectionInvitations(),
+        loadProfessionalNotifications(),
       ]);
       _error = eventError;
       _collectionError = collectionError;
+      _professionalError = professionalError;
     } catch (e) {
       _error = e;
     } finally {
@@ -134,24 +173,35 @@ class InvitationsController extends ChangeNotifier {
     await _ensureSeenLoaded();
     final next = <String>{..._seenEventIds};
     final nextCollections = <String>{..._seenCollectionInvitationIds};
+    final nextProfessional = <String>{..._seenProfessionalAssociationIds};
     for (final i in _items) {
       next.add(i.eventId);
     }
     for (final invitation in _collectionItems) {
       nextCollections.add(invitation.seenId);
     }
+    for (final item in _professionalItems) {
+      nextProfessional.add(_professionalSeenId(item));
+    }
     final eventsChanged = !setEquals(next, _seenEventIds);
     final collectionsChanged =
         !setEquals(nextCollections, _seenCollectionInvitationIds);
-    if (!eventsChanged && !collectionsChanged) return;
+    final professionalsChanged =
+        !setEquals(nextProfessional, _seenProfessionalAssociationIds);
+    if (!eventsChanged && !collectionsChanged && !professionalsChanged) return;
     _seenEventIds = next;
     _seenCollectionInvitationIds = nextCollections;
+    _seenProfessionalAssociationIds = nextProfessional;
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setStringList(_seenKey, next.toList(growable: false));
       await prefs.setStringList(
         _seenCollectionKey,
         nextCollections.toList(growable: false),
+      );
+      await prefs.setStringList(
+        _seenProfessionalKey,
+        nextProfessional.toList(growable: false),
       );
     } catch (_) {
       // If SharedPreferences is not available (e.g. some Flutter web setups),
@@ -169,12 +219,22 @@ class InvitationsController extends ChangeNotifier {
       final collectionList =
           prefs.getStringList(_seenCollectionKey) ?? const <String>[];
       _seenCollectionInvitationIds = collectionList.toSet();
+      final professionalList =
+          prefs.getStringList(_seenProfessionalKey) ?? const <String>[];
+      _seenProfessionalAssociationIds = professionalList.toSet();
     } catch (_) {
       _seenEventIds = const {};
       _seenCollectionInvitationIds = const {};
+      _seenProfessionalAssociationIds = const {};
     } finally {
       _seenLoaded = true;
     }
+  }
+
+  static String _professionalSeenId(Map<String, dynamic> item) {
+    final eventId = item['eventId'] as String? ?? '';
+    final associationKey = item['associationKey'] as String? ?? '';
+    return '$eventId#$associationKey';
   }
 
   Future<void> accept(String eventId) async {

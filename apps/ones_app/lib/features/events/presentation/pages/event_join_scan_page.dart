@@ -76,15 +76,14 @@ class _EventJoinScanPageState extends State<EventJoinScanPage> {
     if (raw == null || raw.isEmpty) return;
 
     final payload = EventInviteQrPayload.tryParse(raw);
-    if (payload == null) {
+    final eventCode =
+        payload == null ? EventInviteQrPayload.tryParseEventCode(raw) : null;
+    if (payload == null && eventCode == null) {
       setState(() {
         _error = 'QR no reconocido para eventos.';
       });
       return;
     }
-
-    final eventId = payload.eventId;
-    final sig = payload.signature;
 
     setState(() {
       _joining = true;
@@ -104,8 +103,12 @@ class _EventJoinScanPageState extends State<EventJoinScanPage> {
 
       final repo = context.read<EventsRepository>();
       // If using EventsApiRepository, it will read the fresh token via OnesApiFactory.
-
-      await repo.acceptInviteLink(eventId, sig);
+      final eventId = payload != null
+          ? payload.eventId
+          : (await repo.joinEventByCode(eventCode!)).id;
+      if (payload != null) {
+        await repo.acceptInviteLink(payload.eventId, payload.signature);
+      }
       if (!mounted) return;
 
       Navigator.of(context).pushReplacementNamed(

@@ -72,9 +72,14 @@ ones:
         bucket: ${ONES_EVENTS_PHOTOS_BUCKET:ones-dev-events-photos}
         put-presign-ttl-minutes: ${ONES_EVENTS_PHOTOS_PUT_PRESIGN_TTL_MINUTES:15}
         get-presign-ttl-minutes: ${ONES_EVENTS_PHOTOS_GET_PRESIGN_TTL_MINUTES:15}
+    photo-batches:
+      staging-bucket: ${ONES_PHOTO_BATCH_STAGING_BUCKET:}
+    professional-assets:
+      bucket: ${ONES_PROFESSIONAL_ASSETS_BUCKET:}
   sqs:
     photo-processing-queue-url: ${ONES_PHOTO_PROCESSING_QUEUE_URL:}
     photo-date-resolution-queue-url: ${ONES_PHOTO_DATE_RESOLUTION_QUEUE_URL:}
+    photo-batch-import-queue-url: ${ONES_PHOTO_BATCH_IMPORT_QUEUE_URL:}
     tournament-scoring-queue-url: ${ONES_TOURNAMENT_SCORING_QUEUE_URL:}
   events:
     metadata:
@@ -269,6 +274,11 @@ ones:
     payment-profiles-table-name: ${ONES_PAYMENT_PROFILES_TABLE:ones-payment-profiles}
     subscription-payments-table-name: ${ONES_SUBSCRIPTION_PAYMENTS_TABLE:ones-subscription-payments}
     event-complements-table-name: ${ONES_EVENT_COMPLEMENTS_TABLE_NAME:ones-dev-event-complements}
+    professional-profiles-table-name: ${ONES_PROFESSIONAL_PROFILES_TABLE:ones-professional-profiles}
+    organizations-table-name: ${ONES_ORGANIZATIONS_TABLE:ones-organizations}
+    organization-memberships-table-name: ${ONES_ORGANIZATION_MEMBERSHIPS_TABLE:ones-organization-memberships}
+    event-professionals-table-name: ${ONES_EVENT_PROFESSIONALS_TABLE:ones-event-professionals}
+    photo-batches-table-name: ${ONES_PHOTO_BATCHES_TABLE:ones-photo-batches}
     tournaments-table-name: ${ONES_TOURNAMENTS_TABLE_NAME:ones-dev-tournaments}
     secret-santa-table-name: ${ONES_SECRET_SANTA_TABLE_NAME:ones-secret-santa}
     endpoint: ${DYNAMODB_ENDPOINT:}

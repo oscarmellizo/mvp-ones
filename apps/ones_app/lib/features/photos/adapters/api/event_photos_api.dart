@@ -28,6 +28,10 @@ class EventPhotosApi {
   EventPhotosApi(OnesApiFactory apiFactory)
       : _dioFactory = ((idToken) => apiFactory.create(idToken: idToken).dio);
 
+  @visibleForTesting
+  EventPhotosApi.forTesting(Dio Function(String? idToken) dioFactory)
+      : _dioFactory = dioFactory;
+
   void setIdToken(String? token) {
     _idToken = token;
   }
@@ -419,6 +423,187 @@ class EventPhotosApi {
     );
   }
 
+  Future<PhotoBatchUploadSession> startPhotoBatch({
+    required String eventId,
+    required String filename,
+    required int compressedSizeBytes,
+  }) async {
+    final response = await _dioFactory(_idToken).post(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches',
+      data: {
+        'filename': filename,
+        'compressedSizeBytes': compressedSizeBytes,
+      },
+      options: _authorizedOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid photo batch upload response');
+    }
+    return PhotoBatchUploadSession.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<PhotoBatchPresignedPart> presignPhotoBatchPart({
+    required String eventId,
+    required String batchId,
+    required int partNumber,
+  }) async {
+    final response = await _dioFactory(_idToken).get(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches/'
+      '${Uri.encodeComponent(batchId)}/parts/$partNumber/presign',
+      options: _authorizedOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid photo batch part URL response');
+    }
+    return PhotoBatchPresignedPart.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<String> uploadPhotoBatchPart({
+    required String url,
+    required String filePath,
+    required int start,
+    required int length,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final file = await File(filePath).open();
+    late final Uint8List bytes;
+    try {
+      await file.setPosition(start);
+      bytes = await file.read(length);
+    } finally {
+      await file.close();
+    }
+    if (bytes.length != length) {
+      throw StateError('Could not read the complete ZIP part');
+    }
+    return uploadPhotoBatchPartBytes(
+      url: url,
+      bytes: bytes,
+      onProgress: onProgress,
+    );
+  }
+
+  Future<String> uploadPhotoBatchPartBytes({
+    required String url,
+    required Uint8List bytes,
+    void Function(int sent, int total)? onProgress,
+  }) async {
+    final response = await Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(minutes: 5),
+        receiveTimeout: const Duration(minutes: 2),
+      ),
+    ).put(
+      url,
+      data: bytes,
+      options: Options(headers: {
+        HttpHeaders.contentTypeHeader: 'application/octet-stream',
+      }),
+      onSendProgress: onProgress,
+    );
+    final etag = response.headers.value('etag')?.trim();
+    if (etag == null || etag.isEmpty) {
+      throw StateError('S3 did not return an ETag for the uploaded ZIP part');
+    }
+    return etag;
+  }
+
+  Future<void> cancelPhotoBatch({
+    required String eventId,
+    required String batchId,
+  }) async {
+    await _dioFactory(_idToken).delete(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches/'
+      '${Uri.encodeComponent(batchId)}',
+      options: _authorizedOptions(),
+    );
+  }
+
+  Future<PhotoBatchStatus> completePhotoBatch({
+    required String eventId,
+    required String batchId,
+    required List<PhotoBatchUploadedPart> parts,
+  }) async {
+    final response = await _dioFactory(_idToken).post(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches/'
+      '${Uri.encodeComponent(batchId)}/complete',
+      data: {'parts': parts.map((part) => part.toJson()).toList()},
+      options: _authorizedOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid photo batch status response');
+    }
+    return PhotoBatchStatus.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<PhotoBatchStatus> getPhotoBatchStatus({
+    required String eventId,
+    required String batchId,
+  }) async {
+    final response = await _dioFactory(_idToken).get(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches/'
+      '${Uri.encodeComponent(batchId)}',
+      options: _authorizedOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid photo batch status response');
+    }
+    return PhotoBatchStatus.fromJson(
+      Map<String, dynamic>.from(response.data as Map),
+    );
+  }
+
+  Future<PhotoBatchEntriesPage> listPhotoBatchEntries({
+    required String eventId,
+    required String batchId,
+    String? nextToken,
+    int limit = 50,
+  }) async {
+    final response = await _dioFactory(_idToken).get(
+      '/v1/events/${Uri.encodeComponent(eventId)}/photo-batches/'
+      '${Uri.encodeComponent(batchId)}/entries',
+      queryParameters: {
+        'limit': limit.clamp(1, 100),
+        if (nextToken != null) 'nextToken': nextToken,
+      },
+      options: _authorizedOptions(),
+    );
+    if (response.data is! Map) {
+      throw StateError('Invalid photo batch entries response');
+    }
+    final data = Map<String, dynamic>.from(response.data as Map);
+    final rows = data['items'];
+    return PhotoBatchEntriesPage(
+      items: rows is List
+          ? rows
+              .whereType<Map>()
+              .map((row) =>
+                  PhotoBatchEntry.fromJson(Map<String, dynamic>.from(row)))
+              .toList(growable: false)
+          : const [],
+      nextToken: data['nextToken'] as String?,
+    );
+  }
+
+  Options _authorizedOptions() => Options(
+        extra: {
+          'secure': [
+            {
+              'type': 'http',
+              'scheme': 'bearer',
+              'name': 'bearerAuth',
+            }
+          ],
+        },
+      );
+
   static EventPhoto _mapPhoto(Map<String, dynamic> row) {
     DateTime? parseDate(dynamic v) {
       if (v is! String || v.isEmpty) return null;
@@ -445,6 +630,10 @@ class EventPhotosApi {
       smallUrl: row['smallUrl'] as String?,
       shared: (row['shared'] as bool?) ?? false,
       ownerName: row['ownerName'] as String?,
+      photoOrigin: (row['photoOrigin'] as String?) ??
+          ((row['ownerName'] as String?)?.trim() == 'Fotografía oficial'
+              ? 'ONES_OFFICIAL'
+              : 'STANDARD'),
       sharedByUserId: row['sharedByUserId'] as String?,
       sharedByName: row['sharedByName'] as String?,
       likedByMe: (row['likedByMe'] as bool?) ?? false,
@@ -467,4 +656,117 @@ class PresignPutResponse {
     required this.s3KeyOriginal,
     required this.expiresAt,
   });
+}
+
+class PhotoBatchUploadSession {
+  final String batchId;
+  final String uploadId;
+  final String objectKey;
+  final int partSizeBytes;
+  final int partCount;
+
+  const PhotoBatchUploadSession({
+    required this.batchId,
+    required this.uploadId,
+    required this.objectKey,
+    required this.partSizeBytes,
+    required this.partCount,
+  });
+
+  factory PhotoBatchUploadSession.fromJson(Map<String, dynamic> json) =>
+      PhotoBatchUploadSession(
+        batchId: json['batchId'] as String? ?? '',
+        uploadId: json['uploadId'] as String? ?? '',
+        objectKey: json['objectKey'] as String? ?? '',
+        partSizeBytes: (json['partSizeBytes'] as num?)?.toInt() ?? 0,
+        partCount: (json['partCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PhotoBatchPresignedPart {
+  final int partNumber;
+  final String url;
+
+  const PhotoBatchPresignedPart({required this.partNumber, required this.url});
+
+  factory PhotoBatchPresignedPart.fromJson(Map<String, dynamic> json) =>
+      PhotoBatchPresignedPart(
+        partNumber: (json['partNumber'] as num?)?.toInt() ?? 0,
+        url: json['url'] as String? ?? '',
+      );
+}
+
+class PhotoBatchUploadedPart {
+  final int partNumber;
+  final String etag;
+
+  const PhotoBatchUploadedPart({required this.partNumber, required this.etag});
+
+  Map<String, dynamic> toJson() => {'partNumber': partNumber, 'etag': etag};
+}
+
+class PhotoBatchStatus {
+  final String batchId;
+  final String status;
+  final int acceptedCount;
+  final int skippedCount;
+  final int failedCount;
+  final int totalEntries;
+  final String? errorSummary;
+
+  const PhotoBatchStatus({
+    required this.batchId,
+    required this.status,
+    required this.acceptedCount,
+    required this.skippedCount,
+    required this.failedCount,
+    required this.totalEntries,
+    required this.errorSummary,
+  });
+
+  factory PhotoBatchStatus.fromJson(Map<String, dynamic> json) =>
+      PhotoBatchStatus(
+        batchId: json['batchId'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        acceptedCount: (json['acceptedCount'] as num?)?.toInt() ?? 0,
+        skippedCount: (json['skippedCount'] as num?)?.toInt() ?? 0,
+        failedCount: (json['failedCount'] as num?)?.toInt() ?? 0,
+        totalEntries: (json['totalEntries'] as num?)?.toInt() ?? 0,
+        errorSummary: json['errorSummary'] as String?,
+      );
+
+  bool get isTerminal =>
+      const {'COMPLETED', 'PARTIAL', 'FAILED', 'CANCELLED'}.contains(status);
+}
+
+class PhotoBatchEntry {
+  final String entryKey;
+  final String photoId;
+  final String originalFilename;
+  final String status;
+  final String? reason;
+
+  const PhotoBatchEntry({
+    required this.entryKey,
+    required this.photoId,
+    required this.originalFilename,
+    required this.status,
+    required this.reason,
+  });
+
+  factory PhotoBatchEntry.fromJson(Map<String, dynamic> json) =>
+      PhotoBatchEntry(
+        entryKey: json['entryKey'] as String? ?? '',
+        photoId: json['photoId'] as String? ?? '',
+        originalFilename: json['originalFilename'] as String? ?? '',
+        status: json['status'] as String? ?? '',
+        reason: json['reason'] as String?,
+      );
+}
+
+class PhotoBatchEntriesPage {
+  final List<PhotoBatchEntry> items;
+  final String? nextToken;
+
+  const PhotoBatchEntriesPage({required this.items, required this.nextToken});
 }

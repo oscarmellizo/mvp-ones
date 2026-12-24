@@ -9,6 +9,7 @@ class EventPhoto {
   final String? smallUrl;
   final bool shared;
   final String? ownerName;
+  final String photoOrigin;
   final String? sharedByUserId;
   final String? sharedByName;
   final bool likedByMe;
@@ -27,6 +28,7 @@ class EventPhoto {
     required this.smallUrl,
     required this.shared,
     required this.ownerName,
+    this.photoOrigin = 'STANDARD',
     required this.sharedByUserId,
     required this.sharedByName,
     required this.likedByMe,

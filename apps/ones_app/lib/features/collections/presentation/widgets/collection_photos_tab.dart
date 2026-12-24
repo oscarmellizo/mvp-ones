@@ -20,6 +20,7 @@ import '../../../photos/presentation/photos_ws_controller.dart';
 import '../../../photos/domain/photo_upload_item.dart';
 import '../../../events/presentation/pages/photo_capture_page.dart';
 import '../../../events/presentation/pages/photo_capture_web_page.dart';
+import '../../../events/presentation/widgets/official_photo_star.dart';
 import '../../../tutorial/presentation/tutorial_keys.dart';
 import 'collection_gallery_filters.dart';
 import 'collection_member_filter_sheet.dart';
@@ -439,6 +440,14 @@ class _CollectionPhotosTabState extends State<CollectionPhotosTab> {
                       child: Icon(Icons.broken_image_outlined),
                     ),
                   ),
+          ),
+          Positioned(
+            left: 6,
+            top: 6,
+            child: OfficialPhotoStar(
+              ownerName: photo.ownerName,
+              photoOrigin: photo.photoOrigin,
+            ),
           ),
           if (photo.shared)
             Positioned(

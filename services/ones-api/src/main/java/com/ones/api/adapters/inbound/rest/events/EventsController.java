@@ -5,9 +5,12 @@ import java.util.List;
 
 import jakarta.validation.Valid;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +35,7 @@ import com.ones.api.application.admin.AdminAccessService;
 import com.ones.api.application.events.invitelink.JoinEventByCodeUseCase;
 import com.ones.api.application.invitations.ports.InvitationsRepository;
 import com.ones.api.application.users.ports.UsersRepository;
+import com.ones.api.application.professionalprofiles.ProfessionalProfilesService;
 import com.ones.api.domain.events.Event;
 import com.ones.api.domain.invitations.Invitation;
 import com.ones.api.domain.users.User;
@@ -39,6 +43,7 @@ import com.ones.api.domain.users.User;
 @RestController
 @RequestMapping("/v1/events")
 public class EventsController {
+    private static final Logger log = LoggerFactory.getLogger(EventsController.class);
 
     private final CreateEventUseCase createEventUseCase;
     private final ListEventsUseCase listEventsUseCase;
@@ -52,6 +57,7 @@ public class EventsController {
     private final DeleteEventUseCase deleteEventUseCase;
     private final JoinEventByCodeUseCase joinEventByCodeUseCase;
     private final AdminAccessService adminAccessService;
+    private ProfessionalProfilesService professionalProfilesService;
 
     public EventsController(
             CreateEventUseCase createEventUseCase,
@@ -81,6 +87,11 @@ public class EventsController {
         this.adminAccessService = adminAccessService;
     }
 
+    @Autowired(required = false)
+    public void setProfessionalProfilesService(ProfessionalProfilesService service) {
+        this.professionalProfilesService = service;
+    }
+
     @GetMapping
     public List<EventResponse> list(Authentication authentication) {
         String ownerId = authentication.getName();
@@ -96,6 +107,12 @@ public class EventsController {
     @PostMapping
     public ResponseEntity<EventResponse> create(Authentication authentication, @Valid @RequestBody CreateEventRequest request) {
         String ownerId = authentication.getName();
+        if (request.organizationId() != null && !request.organizationId().isBlank()) {
+            if (professionalProfilesService == null || request.masterType() != null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Company identity is not available for this event");
+            }
+            professionalProfilesService.validateOrganizationForEvent(ownerId, request.organizationId().trim());
+        }
         if (request.masterType() != null && (adminAccessService == null || !adminAccessService.isAdmin(authentication))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only Ones administrators can create Master Events");
         }
@@ -126,6 +143,15 @@ public class EventsController {
                 Boolean.TRUE.equals(request.includeSecretSanta()),
                 request.masterType()
         );
+        if (professionalProfilesService != null && created.getMode() != Event.Mode.MASTER) {
+            try {
+                professionalProfilesService.autoAssociateOnEventCreation(
+                        ownerId, created.getEventId(), request.organizationId());
+            } catch (RuntimeException e) {
+                log.error("Event created but professional self-association failed eventId={} ownerId={}",
+                        created.getEventId(), ownerId, e);
+            }
+        }
         return ResponseEntity.created(URI.create("/v1/events/" + created.getEventId())).body(toResponse(created));
     }
 

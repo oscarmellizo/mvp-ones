@@ -22,6 +22,8 @@ import '../../../tutorial/presentation/tutorial_keys.dart';
 import '../../../tutorial/presentation/tutorial_controller.dart';
 import '../../../tutorial/presentation/tutorial_store.dart';
 import '../../adapters/api/event_covers_api_repository.dart';
+import '../../../professional_profiles/adapters/api/professional_profiles_api.dart';
+import '../../../professional_profiles/presentation/professional_profile_page.dart';
 
 class CreateEventPage extends StatefulWidget {
   static const routeName = '/events/create';
@@ -149,6 +151,10 @@ class _CreateEventPageState extends State<CreateEventPage> {
   bool _includeTournament = false;
   bool _includeSecretSanta = false;
   bool _createMasterRace = false;
+  List<Map<String, dynamic>> _organizations = const [];
+  String? _organizationNextToken;
+  String? _selectedOrganizationId;
+  bool _loadingOrganizations = false;
 
   List<String> _frameIds = const [];
 
@@ -164,6 +170,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _loadOrganizations();
       context.read<TranslationsService>().ensurePageTranslations(
             page: 'create_event',
             requiredKeys: _createEventRequiredKeys,
@@ -202,6 +209,35 @@ class _CreateEventPageState extends State<CreateEventPage> {
 
     _frameIds = List<String>.from(widget.initialFrameIds ?? const <String>[]);
   }
+
+  Future<void> _loadOrganizations({bool append = false}) async {
+    if (_loadingOrganizations) return;
+    setState(() => _loadingOrganizations = true);
+    try {
+      final page =
+          await context.read<ProfessionalProfilesApi>().listMyOrganizations(
+                nextToken: append ? _organizationNextToken : null,
+              );
+      if (!mounted) return;
+      setState(() {
+        _organizations =
+            append ? [..._organizations, ...page.items] : page.items;
+        _organizationNextToken = page.nextToken;
+      });
+    } catch (_) {
+      // Personal event creation remains available if company lookup is unavailable.
+    } finally {
+      if (mounted) setState(() => _loadingOrganizations = false);
+    }
+  }
+
+  bool get _hasActiveProfessionalOrganization => _organizations.any((view) {
+        final profiles = view['profiles'];
+        return profiles is List &&
+            profiles.any(
+              (profile) => profile is Map && profile['active'] == true,
+            );
+      });
 
   @override
   void dispose() {
@@ -1004,6 +1040,83 @@ class _CreateEventPageState extends State<CreateEventPage> {
                     ],
                   ),
                 ),
+                if (!_createMasterRace)
+                  CreateEventFormSection(
+                    title: 'Crear evento como',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          value: _selectedOrganizationId ?? 'PERSONAL',
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            labelText: 'Identidad del Owner',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: 'PERSONAL',
+                              child: Text('Persona natural'),
+                            ),
+                            ..._organizations.where((view) {
+                              final profiles = view['profiles'];
+                              return profiles is List &&
+                                  profiles.any((profile) =>
+                                      profile is Map &&
+                                      profile['active'] == true);
+                            }).map((view) {
+                              final organization = view['organization'];
+                              final id = organization is Map
+                                  ? organization['organizationId'] as String?
+                                  : null;
+                              final name = organization is Map
+                                  ? organization['displayName'] as String?
+                                  : null;
+                              if (id == null) {
+                                return const DropdownMenuItem<String>(
+                                  value: '',
+                                  child: Text('Empresa'),
+                                );
+                              }
+                              return DropdownMenuItem<String>(
+                                value: id,
+                                child: Text(name ?? 'Empresa'),
+                              );
+                            }),
+                          ],
+                          onChanged: _loadingOrganizations
+                              ? null
+                              : (value) => setState(() {
+                                    _selectedOrganizationId =
+                                        value == 'PERSONAL' ? null : value;
+                                  }),
+                        ),
+                        if (_loadingOrganizations)
+                          const LinearProgressIndicator(),
+                        if (_organizationNextToken != null)
+                          TextButton(
+                            onPressed: _loadingOrganizations
+                                ? null
+                                : () => _loadOrganizations(append: true),
+                            child: const Text('Cargar más empresas'),
+                          ),
+                        if (!_hasActiveProfessionalOrganization)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const ProfessionalProfilePage(),
+                                ),
+                              ),
+                              child: const Text(
+                                'Crear empresa o activar un perfil profesional',
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 if (!_createMasterRace) ...[
                   CreateEventFormSection(
                     title: 'Complementos',
@@ -1182,6 +1295,7 @@ class _CreateEventPageState extends State<CreateEventPage> {
         includeTournament: _includeTournament,
         includeSecretSanta: _includeSecretSanta,
         masterType: _createMasterRace ? 'RACE' : null,
+        organizationId: _createMasterRace ? null : _selectedOrganizationId,
       );
       if (!mounted || !context.mounted) return;
       if (_localImageBytes != null && _localImageBytes!.isNotEmpty) {

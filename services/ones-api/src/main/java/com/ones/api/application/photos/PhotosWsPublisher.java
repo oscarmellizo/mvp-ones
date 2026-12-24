@@ -125,6 +125,50 @@ public class PhotosWsPublisher {
         }
     }
 
+    public void publishPhotoBatchProgress(
+            String eventId,
+            String batchId,
+            int acceptedCount,
+            int skippedCount,
+            int failedCount,
+            int totalEntries,
+            String status
+    ) {
+        if (subscriptionsTable == null || subscriptionsTable.isBlank()) return;
+        List<String> connectionIds = queryConnectionIds(eventId);
+        if (connectionIds.isEmpty()) return;
+        String payload;
+        try {
+            payload = objectMapper.writeValueAsString(Map.of(
+                    "type", "photo.batch_progress",
+                    "eventId", eventId,
+                    "batchId", batchId,
+                    "acceptedCount", acceptedCount,
+                    "skippedCount", skippedCount,
+                    "failedCount", failedCount,
+                    "totalEntries", totalEntries,
+                    "status", status
+            ));
+        } catch (Exception e) {
+            log.warn("publishPhotoBatchProgress: serialization failed batchId={}", batchId, e);
+            return;
+        }
+        SdkBytes data = SdkBytes.fromString(payload, StandardCharsets.UTF_8);
+        for (String connectionId : connectionIds) {
+            try {
+                wsClient.postToConnection(PostToConnectionRequest.builder()
+                        .connectionId(connectionId)
+                        .data(data)
+                        .build());
+            } catch (GoneException e) {
+                log.debug("publishPhotoBatchProgress: stale connectionId={} batchId={}", connectionId, batchId);
+            } catch (Exception e) {
+                log.warn("publishPhotoBatchProgress: post failed batchId={} error={}",
+                        batchId, e.getClass().getSimpleName());
+            }
+        }
+    }
+
     private List<String> queryConnectionIds(String eventId) {
         List<String> result = new ArrayList<>();
         Map<String, AttributeValue> lastKey = null;
