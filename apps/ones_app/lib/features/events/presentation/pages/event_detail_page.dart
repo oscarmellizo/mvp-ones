@@ -40,6 +40,7 @@ import '../widgets/gallery_grid_layout.dart';
 import '../widgets/event_detail_details_widgets.dart';
 import '../widgets/event_detail_header.dart';
 import '../widgets/event_detail_tabs.dart';
+import '../widgets/official_photo_star.dart';
 import 'photo_capture_page.dart';
 import 'photo_capture_web_page.dart';
 import 'edit_event_page.dart';
@@ -2070,6 +2071,13 @@ class _GalleryTabState extends State<_GalleryTab> {
                                             },
                                           ),
                               ),
+                              Positioned(
+                                left: 6,
+                                top: 6,
+                                child: OfficialPhotoStar(
+                                  ownerName: item?.ownerName,
+                                ),
+                              ),
                               if (isLocalPending)
                                 Positioned(
                                   right: 8,
@@ -2117,7 +2125,10 @@ class _GalleryTabState extends State<_GalleryTab> {
                                 ),
                               if (_selecting)
                                 Positioned(
-                                  left: 6,
+                                  left: item?.ownerName?.trim() ==
+                                          'Fotografía oficial'
+                                      ? 32
+                                      : 6,
                                   top: 6,
                                   child: Container(
                                     width: 22,

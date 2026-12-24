@@ -40,6 +40,14 @@ void main() {
       final dt = DateTime(2026, 1, 1, 20, 30);
       expect(formatTimeOfDayLocalized(dt, 'es'), '20:30');
       expect(formatTimeOfDayLocalized(dt, 'en'), '8:30 PM');
+      expect(formatTimeOfDayLocalized(dt, 'pt'), '20:30');
+    });
+
+    test('formatDateLocalized supports Portuguese', () {
+      expect(
+        formatDateLocalized(DateTime(2026, 12, 12), 'pt'),
+        '12 de dezembro de 2026',
+      );
     });
 
     test('formatEventDateRangeLocalized handles same-day and multi-day', () {
