@@ -849,6 +849,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
     bool includeTournament = false,
     bool includeSecretSanta = false,
     String? masterType,
+    String? organizationId,
   }) async {
     final dio = _apiFactory.create(idToken: _idToken).dio;
     final payload = <String, dynamic>{
@@ -864,6 +865,7 @@ class EventsApiRepository implements EventsRepository, MasterEventsRepository {
       'includeTournament': includeTournament,
       'includeSecretSanta': includeSecretSanta,
       if (masterType != null) 'masterType': masterType,
+      if (organizationId != null) 'organizationId': organizationId,
     };
 
     final response = await dio.post(

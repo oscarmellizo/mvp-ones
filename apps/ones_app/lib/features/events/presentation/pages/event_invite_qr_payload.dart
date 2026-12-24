@@ -29,4 +29,9 @@ class EventInviteQrPayload {
       signature: signature,
     );
   }
+
+  static String? tryParseEventCode(String rawValue) {
+    final code = rawValue.trim();
+    return RegExp(r'^\d{6}$').hasMatch(code) ? code : null;
+  }
 }

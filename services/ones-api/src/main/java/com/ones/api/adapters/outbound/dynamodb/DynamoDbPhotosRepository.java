@@ -15,6 +15,7 @@ import org.springframework.stereotype.Repository;
 
 import com.ones.api.application.photos.ports.PhotosRepository;
 import com.ones.api.domain.photos.Photo;
+import com.ones.api.domain.photos.PhotoOrigin;
 import com.ones.api.domain.photos.PhotoOwner;
 
 import software.amazon.awssdk.enhanced.dynamodb.DynamoDbEnhancedClient;
@@ -557,6 +558,7 @@ public class DynamoDbPhotosRepository implements PhotosRepository {
         item.setS3KeyMedium(s(attributes.get("s3KeyMedium")));
         item.setS3KeySmall(s(attributes.get("s3KeySmall")));
         item.setOwnerName(s(attributes.get("ownerName")));
+        item.setOrigin(s(attributes.get("origin")));
         item.setSharedByUserId(s(attributes.get("sharedByUserId")));
         item.setSharedByName(s(attributes.get("sharedByName")));
         AttributeValue shared = attributes.get("shared");
@@ -926,6 +928,7 @@ public class DynamoDbPhotosRepository implements PhotosRepository {
         item.setS3KeyMedium(p.getS3KeyMedium());
         item.setS3KeySmall(p.getS3KeySmall());
         item.setOwnerName(p.getOwnerName());
+        item.setOrigin(p.getOrigin().name());
         item.setSharedByUserId(p.getSharedByUserId());
         item.setSharedByName(p.getSharedByName());
         item.setShared(p.isShared());
@@ -962,7 +965,8 @@ public class DynamoDbPhotosRepository implements PhotosRepository {
                 item.getProcessingAttempts() != null ? item.getProcessingAttempts() : 0,
                 item.getProcessingErrorCode(),
                 item.getProcessingLeaseUntilEpoch(),
-                item.getProcessingRetryAtEpoch()
+                item.getProcessingRetryAtEpoch(),
+                PhotoOrigin.fromStoredValue(item.getOrigin(), item.getOwnerName())
         );
     }
 

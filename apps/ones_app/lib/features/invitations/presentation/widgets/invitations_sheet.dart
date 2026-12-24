@@ -7,6 +7,7 @@ import '../../../../core/ui/ones_colors.dart';
 import '../../../collections/domain/collection_invitation.dart';
 import '../../../collections/presentation/collections_controller.dart';
 import '../../../events/presentation/events_controller.dart';
+import '../../../events/presentation/pages/event_detail_page.dart';
 import '../invitations_controller.dart';
 
 Future<void> showInvitationsSheet(BuildContext context) {
@@ -79,9 +80,11 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
                     ],
                   ),
                 ),
-                if (invites.collectionError != null &&
+                if ((invites.collectionError != null ||
+                        invites.professionalError != null) &&
                     (invites.items.isNotEmpty ||
-                        invites.collectionItems.isNotEmpty))
+                        invites.collectionItems.isNotEmpty ||
+                        invites.professionalItems.isNotEmpty))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: Row(
@@ -91,7 +94,7 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
-                            'No se pudieron cargar las invitaciones de colecciones.',
+                            'No se pudieron cargar todas las notificaciones.',
                           ),
                         ),
                         TextButton(
@@ -108,14 +111,18 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
                   )
                 else if (invites.items.isEmpty &&
                     invites.collectionItems.isEmpty &&
-                    (invites.error != null || invites.collectionError != null))
+                    invites.professionalItems.isEmpty &&
+                    (invites.error != null ||
+                        invites.collectionError != null ||
+                        invites.professionalError != null))
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                       children: [
                         Text(
-                          invites.collectionError != null
-                              ? 'No se pudieron cargar las invitaciones de colecciones.'
+                          invites.collectionError != null ||
+                                  invites.professionalError != null
+                              ? 'No se pudieron cargar todas las notificaciones.'
                               : 'No se pudieron cargar las invitaciones.',
                         ),
                         TextButton(
@@ -126,7 +133,8 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
                     ),
                   )
                 else if (invites.items.isEmpty &&
-                    invites.collectionItems.isEmpty)
+                    invites.collectionItems.isEmpty &&
+                    invites.professionalItems.isEmpty)
                   Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
@@ -141,19 +149,28 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                       itemCount: invites.collectionItems.length +
                           invites.items.length +
+                          invites.professionalItems.length +
                           (invites.collectionHasMore ? 1 : 0),
                       separatorBuilder: (_, __) => Divider(
                         height: 16,
                         color: OnesColors.black.withOpacity(0.08),
                       ),
                       itemBuilder: (context, index) {
-                        if (index < invites.collectionItems.length) {
+                        if (index < invites.professionalItems.length) {
+                          return _ProfessionalAssociationRow(
+                            association: invites.professionalItems[index],
+                          );
+                        }
+                        final collectionIndex =
+                            index - invites.professionalItems.length;
+                        if (collectionIndex < invites.collectionItems.length) {
                           return _CollectionInvitationRow(
-                            invitation: invites.collectionItems[index],
+                            invitation:
+                                invites.collectionItems[collectionIndex],
                           );
                         }
                         final eventIndex =
-                            index - invites.collectionItems.length;
+                            collectionIndex - invites.collectionItems.length;
                         if (eventIndex >= invites.items.length) {
                           return Center(
                             child: TextButton(
@@ -196,6 +213,42 @@ class _InvitationsSheetState extends State<_InvitationsSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProfessionalAssociationRow extends StatelessWidget {
+  final Map<String, dynamic> association;
+
+  const _ProfessionalAssociationRow({required this.association});
+
+  @override
+  Widget build(BuildContext context) {
+    final eventId = association['eventId'] as String? ?? '';
+    final role =
+        association['role'] == 'PHOTOGRAPHER' ? 'Fotógrafo' : 'Organizador';
+    final eventTitle = association['eventTitle'] as String? ?? '';
+    final assignedAt =
+        DateTime.tryParse(association['assignedAt'] as String? ?? '');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(association['role'] == 'PHOTOGRAPHER'
+          ? Icons.camera_alt_outlined
+          : Icons.event_outlined),
+      title: Text('Tu perfil de $role fue asociado'),
+      subtitle: Text(
+        '${eventTitle.isEmpty ? 'Evento $eventId' : eventTitle}'
+        '${assignedAt == null ? '' : ' · ${formatMonthDayYear(assignedAt.toLocal())}'}',
+      ),
+      onTap: eventId.isEmpty
+          ? null
+          : () {
+              final navigator = Navigator.of(context);
+              navigator.pop();
+              navigator.pushNamed(
+                '${EventDetailPage.routeName}?eventId=${Uri.encodeComponent(eventId)}',
+              );
+            },
     );
   }
 }

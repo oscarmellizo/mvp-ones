@@ -207,6 +207,38 @@ void main() {
     expect(changedTo, 3);
   });
 
+  testWidgets('professional tabs are inserted before existing complements', (
+    WidgetTester tester,
+  ) async {
+    int? changedTo;
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TranslationsService>.value(
+        value: _FakeTranslationsService(),
+        child: MaterialApp(
+          home: Scaffold(
+            body: EventDetailTabs(
+              index: 0,
+              showPhotographer: true,
+              showOrganizer: true,
+              showTournament: true,
+              showSecretSanta: true,
+              tournamentIndex: 4,
+              secretSantaIndex: 5,
+              onChanged: (index) => changedTo = index,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Fotógrafo'), findsOneWidget);
+    expect(find.text('Organizador'), findsOneWidget);
+    await tester.tap(find.text('Organizador'));
+    await tester.pump();
+    expect(changedTo, 3);
+  });
+
   test('photo actions are hidden on enabled complement tabs only', () {
     expect(
       shouldShowEventPhotoActions(
@@ -247,6 +279,36 @@ void main() {
         secretSantaEnabled: true,
       ),
       isTrue,
+    );
+    expect(
+      shouldShowEventPhotoActions(
+        tabIndex: 2,
+        tournamentEnabled: true,
+        secretSantaEnabled: true,
+        photographerEnabled: true,
+        organizerEnabled: true,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldShowEventPhotoActions(
+        tabIndex: 3,
+        tournamentEnabled: true,
+        secretSantaEnabled: true,
+        photographerEnabled: true,
+        organizerEnabled: true,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldShowEventPhotoActions(
+        tabIndex: 4,
+        tournamentEnabled: true,
+        secretSantaEnabled: true,
+        photographerEnabled: true,
+        organizerEnabled: true,
+      ),
+      isFalse,
     );
   });
 

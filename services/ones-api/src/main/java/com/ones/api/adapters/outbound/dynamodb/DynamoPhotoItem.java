@@ -28,6 +28,7 @@ public class DynamoPhotoItem {
     private String s3KeySmall;
 
     private String ownerName;
+    private String origin;
 
     private String sharedByUserId;
     private String sharedByName;
@@ -156,6 +157,15 @@ public class DynamoPhotoItem {
 
     public void setOwnerName(String ownerName) {
         this.ownerName = ownerName;
+    }
+
+    @DynamoDbAttribute("origin")
+    public String getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(String origin) {
+        this.origin = origin;
     }
 
     @DynamoDbAttribute("sharedByUserId")

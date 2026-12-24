@@ -14,6 +14,7 @@ import com.ones.api.application.events.CreateEventUseCase;
 import com.ones.api.application.events.EventCoversService;
 import com.ones.api.application.events.GetEventUseCase;
 import com.ones.api.application.masterevents.ports.MasterCollaboratorsRepository;
+import com.ones.api.application.eventprofessionals.ports.EventProfessionalsRepository;
 import com.ones.api.application.events.InviteEventGuestsUseCase;
 import com.ones.api.application.events.ListEventGuestsUseCase;
 import com.ones.api.application.events.ListEventsUseCase;
@@ -117,9 +118,11 @@ public class ApplicationConfig {
     GetEventUseCase getEventUseCase(
             EventsRepository repository,
             InvitationsRepository invitationsRepository,
-            MasterCollaboratorsRepository collaboratorsRepository
+            MasterCollaboratorsRepository collaboratorsRepository,
+            EventProfessionalsRepository eventProfessionalsRepository
     ) {
-        return new GetEventUseCase(repository, invitationsRepository, collaboratorsRepository);
+        return new GetEventUseCase(
+                repository, invitationsRepository, collaboratorsRepository, eventProfessionalsRepository);
     }
 
     @Bean

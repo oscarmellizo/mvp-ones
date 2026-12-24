@@ -335,7 +335,8 @@ public class CollectionPhotosService {
                 "failed".equalsIgnoreCase(photo.getStatus())
                         && (photo.getProcessingErrorCode() == null
                                 || !Set.of("invalid_image", "source_missing", "invalid_key")
-                                        .contains(photo.getProcessingErrorCode()))
+                                        .contains(photo.getProcessingErrorCode())),
+                photo.getOrigin().name()
         );
     }
 

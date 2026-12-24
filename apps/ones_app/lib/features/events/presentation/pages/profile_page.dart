@@ -7,6 +7,7 @@ import '../../../../core/ui/widgets/ones_card.dart';
 import '../../../../core/ui/widgets/ones_text_field.dart';
 import '../../../auth/presentation/auth_controller.dart';
 import '../../../admin/presentation/pages/admin_home_page.dart';
+import '../../../professional_profiles/presentation/professional_profile_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -227,7 +228,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                 padding:
                                     const EdgeInsets.symmetric(vertical: 12),
                                 shape: const RoundedRectangleBorder(
-                                  borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                  borderRadius: const BorderRadius.all(
+                                      Radius.circular(12)),
                                 ),
                               ),
                               onPressed: auth.isLoading
@@ -291,6 +293,29 @@ class _ProfilePageState extends State<ProfilePage> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 14),
+                      _Card(
+                        title: 'Perfiles profesionales',
+                        children: [
+                          const Text(
+                            'Activa tu perfil de fotógrafo u organizador y administra tus empresas.',
+                          ),
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const ProfessionalProfilePage(),
+                                ),
+                              ),
+                              icon: const Icon(Icons.business_center_outlined),
+                              label: const Text('Administrar perfiles'),
+                            ),
+                          ),
+                        ],
+                      ),
                       if (auth.isAdmin) ...[
                         const SizedBox(height: 14),
                         _Card(
@@ -305,7 +330,8 @@ class _ProfilePageState extends State<ProfilePage> {
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 12),
                                   shape: const RoundedRectangleBorder(
-                                    borderRadius: const BorderRadius.all(Radius.circular(12)),
+                                    borderRadius: const BorderRadius.all(
+                                        Radius.circular(12)),
                                   ),
                                 ),
                                 onPressed: auth.isLoading
@@ -349,7 +375,8 @@ class _ProfilePageState extends State<ProfilePage> {
                           backgroundColor: OnesColors.purpleMid,
                           foregroundColor: OnesColors.white,
                           shape: const RoundedRectangleBorder(
-                            borderRadius: const BorderRadius.all(Radius.circular(12)),
+                            borderRadius:
+                                const BorderRadius.all(Radius.circular(12)),
                           ),
                         ),
                         onPressed: auth.isLoading

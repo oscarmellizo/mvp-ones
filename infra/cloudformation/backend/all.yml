@@ -81,6 +81,12 @@ Parameters:
     MinValue: 1
     MaxValue: 100
 
+  ProviderNotificationMaxConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    MaxValue: 1000
+
   UsePhotoThumbnailsImage:
     Type: String
     Default: 'false'
@@ -188,6 +194,16 @@ Parameters:
   PhotoDateResolverZipS3Key:
     Type: String
     Default: ''
+
+  PhotoBatchImportZipS3Key:
+    Type: String
+    Default: ''
+
+  PhotoBatchImportMaxConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    MaxValue: 1000
 
   TournamentScoringWorkerZipS3Key:
     Type: String
@@ -1914,6 +1930,181 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  ProfessionalProfilesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-professional-profiles
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: ownerKey
+          AttributeType: S
+        - AttributeName: role
+          AttributeType: S
+      KeySchema:
+        - AttributeName: ownerKey
+          KeyType: HASH
+        - AttributeName: role
+          KeyType: RANGE
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  OrganizationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-organizations
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: organizationId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: organizationId
+          KeyType: HASH
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  OrganizationMembershipsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-organization-memberships
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: organizationId
+          AttributeType: S
+        - AttributeName: userId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: organizationId
+          KeyType: HASH
+        - AttributeName: userId
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: byUserId
+          KeySchema:
+            - AttributeName: userId
+              KeyType: HASH
+            - AttributeName: organizationId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  EventProfessionalsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-event-professionals
+      BillingMode: PAY_PER_REQUEST
+      StreamSpecification:
+        StreamViewType: NEW_AND_OLD_IMAGES
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: eventId
+          AttributeType: S
+        - AttributeName: associationKey
+          AttributeType: S
+        - AttributeName: notifiedUserId
+          AttributeType: S
+        - AttributeName: recipientSortKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: eventId
+          KeyType: HASH
+        - AttributeName: associationKey
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: byRecipient
+          KeySchema:
+            - AttributeName: notifiedUserId
+              KeyType: HASH
+            - AttributeName: recipientSortKey
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byEventRecipient
+          KeySchema:
+            - AttributeName: eventId
+              KeyType: HASH
+            - AttributeName: notifiedUserId
+              KeyType: RANGE
+          Projection:
+            ProjectionType: KEYS_ONLY
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  PhotoBatchesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-photo-batches
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: batchId
+          AttributeType: S
+        - AttributeName: eventId
+          AttributeType: S
+        - AttributeName: eventCreatedSortKey
+          AttributeType: S
+        - AttributeName: uploaderUserId
+          AttributeType: S
+        - AttributeName: uploaderCreatedSortKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: batchId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: byEventId
+          KeySchema:
+            - AttributeName: eventId
+              KeyType: HASH
+            - AttributeName: eventCreatedSortKey
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: byUploader
+          KeySchema:
+            - AttributeName: uploaderUserId
+              KeyType: HASH
+            - AttributeName: uploaderCreatedSortKey
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  PhotoBatchEntriesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${StackPrefix}-${Environment}-photo-batch-entries
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification:
+        SSEEnabled: true
+      AttributeDefinitions:
+        - AttributeName: batchId
+          AttributeType: S
+        - AttributeName: entryKey
+          AttributeType: S
+      KeySchema:
+        - AttributeName: batchId
+          KeyType: HASH
+        - AttributeName: entryKey
+          KeyType: RANGE
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   TournamentsTable:
     Type: AWS::DynamoDB::Table
     Properties:
@@ -2127,6 +2318,36 @@ Resources:
         - Key: Environment
           Value: !Ref Environment
 
+  PhotoBatchImportDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-photo-batch-import-dlq.fifo
+      FifoQueue: true
+      VisibilityTimeout: 1800
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  PhotoBatchImportQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-photo-batch-import.fifo
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      DeduplicationScope: messageGroup
+      FifoThroughputLimit: perMessageGroupId
+      VisibilityTimeout: 5400
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt PhotoBatchImportDlq.Arn
+        maxReceiveCount: 5
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
   CollectionDeletionDlq:
     Type: AWS::SQS::Queue
     Properties:
@@ -2246,6 +2467,35 @@ Resources:
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt SecretSantaEmailsDlq.Arn
+        maxReceiveCount: 8
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  ProviderNotificationsDlq:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-provider-notifications-dlq.fifo
+      FifoQueue: true
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  ProviderNotificationsQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub ${StackPrefix}-${Environment}-provider-notifications.fifo
+      FifoQueue: true
+      ContentBasedDeduplication: false
+      DeduplicationScope: messageGroup
+      FifoThroughputLimit: perMessageGroupId
+      VisibilityTimeout: 180
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ProviderNotificationsDlq.Arn
         maxReceiveCount: 8
       Tags:
         - Key: Environment
@@ -2971,6 +3221,70 @@ Resources:
         QueueConfigurations:
           - Event: s3:ObjectCreated:Put
             Queue: !GetAtt PhotoThumbnailsQueue.Arn
+
+  PhotoBatchStagingBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub ${StackPrefix}-${Environment}-photo-batch-staging
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireProcessedOrAbandonedBatchZips
+            Status: Enabled
+            Prefix: photo-batches/
+            ExpirationInDays: 30
+          - Id: AbortIncompletePhotoBatchMultipartUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: ['*']
+            AllowedMethods: [GET, HEAD, PUT]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+
+  ProfessionalAssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub ${StackPrefix}-${Environment}-professional-assets
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: ['*']
+            AllowedMethods: [GET, HEAD, PUT]
+            AllowedHeaders: ['*']
+            ExposedHeaders: [ETag]
+            MaxAge: 3000
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
 
   PhotosOriginAccessControl:
     Type: AWS::CloudFront::OriginAccessControl
@@ -4015,6 +4329,14 @@ Resources:
                   - !GetAtt InvitationsTable.Arn
                   - !Sub ${InvitationsTable.Arn}/index/*
                   - !GetAtt EventComplementsTable.Arn
+                  - !GetAtt ProfessionalProfilesTable.Arn
+                  - !GetAtt OrganizationsTable.Arn
+                  - !GetAtt OrganizationMembershipsTable.Arn
+                  - !Sub ${OrganizationMembershipsTable.Arn}/index/*
+                  - !GetAtt EventProfessionalsTable.Arn
+                  - !Sub ${EventProfessionalsTable.Arn}/index/*
+                  - !GetAtt PhotoBatchesTable.Arn
+                  - !Sub ${PhotoBatchesTable.Arn}/index/*
                   - !GetAtt TournamentsTable.Arn
                   - !Sub ${TournamentsTable.Arn}/index/*
                   - !GetAtt SecretSantaTable.Arn
@@ -4088,6 +4410,7 @@ Resources:
                   - !GetAtt SecretSantaJobsQueue.Arn
                   - !GetAtt SecretSantaEmailsQueue.Arn
                   - !GetAtt MasterPipelineQueue.Arn
+                  - !GetAtt PhotoBatchImportQueue.Arn
         - PolicyName: ones-s3
           PolicyDocument:
             Version: '2012-10-17'
@@ -4127,6 +4450,22 @@ Resources:
                   - s3:PutObject
                 Resource:
                   - !Sub ${EventsPhotosBucket.Arn}/events/*/qr/*
+              - Sid: PhotoBatchStagingMultipartAccess
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:AbortMultipartUpload
+                  - s3:ListMultipartUploadParts
+                Resource: !Sub ${PhotoBatchStagingBucket.Arn}/photo-batches/*
+              - Sid: ProfessionalProfileImageAccess
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub ${ProfessionalAssetsBucket.Arn}/profiles/*
         - PolicyName: ones-secrets
           PolicyDocument:
             Version: '2012-10-17'
@@ -4328,6 +4667,22 @@ Resources:
               Value: !Ref InvitationsTable
             - Name: ONES_EVENT_COMPLEMENTS_TABLE_NAME
               Value: !Ref EventComplementsTable
+            - Name: ONES_PROFESSIONAL_PROFILES_TABLE
+              Value: !Ref ProfessionalProfilesTable
+            - Name: ONES_ORGANIZATIONS_TABLE
+              Value: !Ref OrganizationsTable
+            - Name: ONES_ORGANIZATION_MEMBERSHIPS_TABLE
+              Value: !Ref OrganizationMembershipsTable
+            - Name: ONES_EVENT_PROFESSIONALS_TABLE
+              Value: !Ref EventProfessionalsTable
+            - Name: ONES_PHOTO_BATCHES_TABLE
+              Value: !Ref PhotoBatchesTable
+            - Name: ONES_PHOTO_BATCH_STAGING_BUCKET
+              Value: !Ref PhotoBatchStagingBucket
+            - Name: ONES_PHOTO_BATCH_IMPORT_QUEUE_URL
+              Value: !Ref PhotoBatchImportQueue
+            - Name: ONES_PROFESSIONAL_ASSETS_BUCKET
+              Value: !Ref ProfessionalAssetsBucket
             - Name: ONES_TOURNAMENTS_TABLE_NAME
               Value: !Ref TournamentsTable
             - Name: ONES_SECRET_SANTA_TABLE_NAME
@@ -4984,6 +5339,330 @@ Resources:
         MaximumConcurrency: !Ref SecretSantaMaxConcurrency
       FunctionResponseTypes:
         - ReportBatchItemFailures
+
+  ProviderNotificationRelayRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-provider-notification-relay-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: relay-provider-notifications
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator, dynamodb:ListStreams]
+                Resource: !GetAtt EventProfessionalsTable.StreamArn
+              - Effect: Allow
+                Action: [sqs:SendMessage]
+                Resource: !GetAtt ProviderNotificationsQueue.Arn
+
+  ProviderNotificationRelayFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-provider-notification-relay
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 60
+      Role: !GetAtt ProviderNotificationRelayRole.Arn
+      Environment:
+        Variables:
+          NOTIFICATION_QUEUE_URL: !Ref ProviderNotificationsQueue
+      Code:
+        ZipFile: |
+          import hashlib, json, os
+          import boto3
+
+          sqs = boto3.client('sqs')
+
+          def value(image, key):
+              return image.get(key, {}).get('S')
+
+          def handler(event, context):
+              failures = []
+              for record in event.get('Records', []):
+                  try:
+                      if record.get('eventName') != 'INSERT':
+                          continue
+                      image = record.get('dynamodb', {}).get('NewImage', {})
+                      recipient = value(image, 'notifiedUserId')
+                      if not recipient:
+                          continue
+                      event_id = value(image, 'eventId')
+                      association_key = value(image, 'associationKey')
+                      if not event_id or not association_key:
+                          raise ValueError('Provider association has no event/key')
+                      payload = {
+                          'eventId': event_id,
+                          'associationKey': association_key,
+                          'recipientUserId': recipient,
+                      }
+                      dedup = hashlib.sha256(
+                          (event_id + '#' + association_key).encode()).hexdigest()
+                      sqs.send_message(
+                          QueueUrl=os.environ['NOTIFICATION_QUEUE_URL'],
+                          MessageBody=json.dumps(payload),
+                          MessageGroupId=recipient,
+                          MessageDeduplicationId=dedup)
+                  except Exception:
+                      failures.append({'itemIdentifier': record['eventID']})
+              return {'batchItemFailures': failures}
+
+  ProviderNotificationRelayEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt EventProfessionalsTable.StreamArn
+      FunctionName: !Ref ProviderNotificationRelayFunction
+      StartingPosition: LATEST
+      Enabled: true
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 1
+      ParallelizationFactor: 4
+      MaximumRetryAttempts: 5
+      BisectBatchOnFunctionError: true
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt ProviderNotificationsDlq.Arn
+
+  ProviderNotificationWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-provider-notification-worker-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: deliver-provider-notifications
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes, sqs:ChangeMessageVisibility]
+                Resource:
+                  - !GetAtt ProviderNotificationsQueue.Arn
+                  - !GetAtt ProviderNotificationsDlq.Arn
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: !Ref InternalBasicAuthSecret
+
+  ProviderNotificationWorkerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-provider-notification-worker
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 60
+      Role: !GetAtt ProviderNotificationWorkerRole.Arn
+      Environment:
+        Variables:
+          BACKEND_BASE_URL: !Sub http://${LoadBalancer.DNSName}
+          INTERNAL_SECRET_ARN: !Ref InternalBasicAuthSecret
+      Code:
+        ZipFile: |
+          import base64, json, os, urllib.error, urllib.parse, urllib.request
+          import boto3
+
+          secrets = boto3.client('secretsmanager')
+          def auth_header():
+              value = json.loads(secrets.get_secret_value(
+                  SecretId=os.environ['INTERNAL_SECRET_ARN'])['SecretString'])
+              raw = f"{value['username']}:{value['password']}".encode()
+              return 'Basic ' + base64.b64encode(raw).decode()
+
+          def handler(event, context):
+              failures = []
+              auth = auth_header()
+              for record in event.get('Records', []):
+                  try:
+                      job = json.loads(record['body'])
+                      event_id = urllib.parse.quote(job['eventId'], safe='')
+                      assoc = urllib.parse.quote(job['associationKey'], safe='')
+                      url = (os.environ['BACKEND_BASE_URL']
+                             + f"/internal/professional-notifications/{event_id}/{assoc}/deliver")
+                      request = urllib.request.Request(
+                          url,
+                          data=json.dumps({'recipientUserId': job['recipientUserId']}).encode(),
+                          headers={'Authorization': auth, 'Content-Type': 'application/json'},
+                          method='POST')
+                      with urllib.request.urlopen(request, timeout=45) as response:
+                          if response.status >= 300:
+                              raise RuntimeError('Provider notification delivery failed')
+                  except Exception:
+                      failures.append({'itemIdentifier': record['messageId']})
+              return {'batchItemFailures': failures}
+
+  ProviderNotificationWorkerEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt ProviderNotificationsQueue.Arn
+      FunctionName: !Ref ProviderNotificationWorkerFunction
+      Enabled: true
+      BatchSize: 1
+      ScalingConfig:
+        MaximumConcurrency: !Ref ProviderNotificationMaxConcurrency
+      FunctionResponseTypes: [ReportBatchItemFailures]
+
+  ProviderNotificationsDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-provider-notifications-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ProviderNotificationsDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  ProviderNotificationsAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-provider-notifications-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt ProviderNotificationsQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 300
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  PhotoBatchImportWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${StackPrefix}-${Environment}-photo-batch-import-worker-role
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: process-photo-batches
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [sqs:ReceiveMessage, sqs:DeleteMessage, sqs:GetQueueAttributes, sqs:ChangeMessageVisibility]
+                Resource:
+                  - !GetAtt PhotoBatchImportQueue.Arn
+              - Effect: Allow
+                Action: [s3:GetObject, s3:DeleteObject]
+                Resource: !Sub ${PhotoBatchStagingBucket.Arn}/photo-batches/*
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource: !Sub ${EventsPhotosBucket.Arn}/eventos/*
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:TransactWriteItems]
+                Resource:
+                  - !GetAtt PhotoBatchesTable.Arn
+                  - !GetAtt PhotoBatchEntriesTable.Arn
+              - Effect: Allow
+                Action: [secretsmanager:GetSecretValue]
+                Resource: !Ref InternalBasicAuthSecret
+              - Effect: Allow
+                Action: [cloudwatch:PutMetricData]
+                Resource: '*'
+
+  PhotoBatchImportWorkerFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub ${StackPrefix}-${Environment}-photo-batch-import
+      Runtime: python3.12
+      Handler: index.handler
+      MemorySize: 4096
+      Timeout: 900
+      EphemeralStorage:
+        Size: 10240
+      Role: !GetAtt PhotoBatchImportWorkerRole.Arn
+      Layers:
+        - !Ref PillowLayerArn
+      Environment:
+        Variables:
+          PHOTO_BUCKET: !Ref EventsPhotosBucket
+          STAGING_BUCKET: !Ref PhotoBatchStagingBucket
+          BATCH_TABLE: !Ref PhotoBatchesTable
+          BATCH_ENTRIES_TABLE: !Ref PhotoBatchEntriesTable
+          BACKEND_BASE_URL: !Sub http://${LoadBalancer.DNSName}
+          INTERNAL_SECRET_ARN: !Ref InternalBasicAuthSecret
+          MAX_ENTRY_WORKERS: '4'
+      Code:
+        S3Bucket: !Ref LambdaArtifactsBucket
+        S3Key: !Ref PhotoBatchImportZipS3Key
+
+  PhotoBatchImportWorkerEventSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt PhotoBatchImportQueue.Arn
+      FunctionName: !Ref PhotoBatchImportWorkerFunction
+      Enabled: true
+      BatchSize: 1
+      ScalingConfig:
+        MaximumConcurrency: !Ref PhotoBatchImportMaxConcurrency
+      FunctionResponseTypes: [ReportBatchItemFailures]
+
+  PhotoBatchImportDlqAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-photo-batch-import-dlq
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PhotoBatchImportDlq.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
+
+  PhotoBatchImportAgeAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${StackPrefix}-${Environment}-photo-batch-import-age
+      Namespace: AWS/SQS
+      MetricName: ApproximateAgeOfOldestMessage
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt PhotoBatchImportQueue.QueueName
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 3
+      Threshold: 900
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AlertsTopic]
 
   SecretSantaJobsDlqAlarm:
     Type: AWS::CloudWatch::Alarm

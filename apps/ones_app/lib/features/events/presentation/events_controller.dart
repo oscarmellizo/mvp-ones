@@ -471,6 +471,7 @@ class EventsController extends ChangeNotifier {
     bool includeTournament = false,
     bool includeSecretSanta = false,
     String? masterType,
+    String? organizationId,
   }) async {
     final session = _sessionEpoch;
     _activeLoads++;
@@ -490,6 +491,7 @@ class EventsController extends ChangeNotifier {
         includeTournament: includeTournament,
         includeSecretSanta: includeSecretSanta,
         masterType: masterType,
+        organizationId: organizationId,
       );
       if (session == _sessionEpoch) _events = [created, ..._events];
       return created;

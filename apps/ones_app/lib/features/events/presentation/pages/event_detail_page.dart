@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
@@ -12,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../../../core/i18n/translations_service.dart';
 import '../../../../core/utils/datetime_formatters.dart';
@@ -47,6 +49,8 @@ import 'edit_event_page.dart';
 import 'master_event_admin_page.dart';
 import 'master_package_requests_page.dart';
 import '../../../invitations/presentation/widgets/invitations_sheet.dart';
+import '../../../professional_profiles/adapters/api/professional_profiles_api.dart';
+import '../../../professional_profiles/presentation/event_professionals_tab.dart';
 import '../../domain/event_exceptions.dart';
 import '../../domain/events_repository.dart';
 import '../../adapters/api/frames_api_repository.dart';
@@ -81,6 +85,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
   int _tabIndex = 0;
   bool _tournamentEnabled = false;
   bool _secretSantaEnabled = false;
+  List<Map<String, dynamic>> _eventProfessionals = const [];
   final _searchController = TextEditingController();
   bool _openedInitialPhoto = false;
   bool _gallerySelecting = false;
@@ -184,6 +189,7 @@ class _EventDetailPageState extends State<EventDetailPage> {
       if (!mounted) return;
       context.read<EventsController>().select(widget.eventId);
       _loadEventComplements();
+      _loadEventProfessionals();
       context.read<TranslationsService>().ensurePageTranslations(
             page: 'event_detail',
             requiredKeys: _eventDetailRequiredKeys,
@@ -253,25 +259,53 @@ class _EventDetailPageState extends State<EventDetailPage> {
         _tournamentEnabled =
             enabled || tournamentEnabledHint || widget.openTournamentTab;
         _secretSantaEnabled = secretSanta || widget.openSecretSantaTab;
-        if (widget.openSecretSantaTab && _secretSantaEnabled) {
-          _tabIndex = _tournamentEnabled ? 3 : 2;
-        } else if (!_tournamentEnabled &&
-            !_secretSantaEnabled &&
-            _tabIndex == 2) {
-          _tabIndex = 1;
-        }
+        _syncInitialComplementTab();
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _tournamentEnabled = tournamentEnabledHint || widget.openTournamentTab;
         _secretSantaEnabled = widget.openSecretSantaTab;
-        if (!_tournamentEnabled && !_secretSantaEnabled && _tabIndex == 2) {
-          _tabIndex = 1;
-        }
+        _syncInitialComplementTab();
       });
     }
   }
+
+  Future<void> _loadEventProfessionals() async {
+    try {
+      final professionals = await context
+          .read<ProfessionalProfilesApi>()
+          .listEventProfessionals(widget.eventId);
+      if (!mounted) return;
+      setState(() {
+        _eventProfessionals = professionals;
+        _syncInitialComplementTab();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _eventProfessionals = const []);
+    }
+  }
+
+  void _syncInitialComplementTab() {
+    final professionalCount = _activeProfessionalCount;
+    if (widget.openTournamentTab && _tournamentEnabled) {
+      _tabIndex = 2 + professionalCount;
+    } else if (widget.openSecretSantaTab && _secretSantaEnabled) {
+      _tabIndex = 2 + professionalCount + (_tournamentEnabled ? 1 : 0);
+    }
+  }
+
+  int get _activeProfessionalCount =>
+      (_hasProfessionalRole('PHOTOGRAPHER') ? 1 : 0) +
+      (_hasProfessionalRole('ORGANIZER') ? 1 : 0);
+
+  bool _hasProfessionalRole(String role) => _eventProfessionals.any(
+        (item) {
+          final profile = item['profile'];
+          return profile is Map && profile['role'] == role;
+        },
+      );
 
   @override
   void dispose() {
@@ -308,6 +342,20 @@ class _EventDetailPageState extends State<EventDetailPage> {
     final size = MediaQuery.sizeOf(context);
     final horizontalPadding = size.width >= 520 ? 28.0 : 16.0;
 
+    final showPhotographer = event != null &&
+        !event.isMaster &&
+        _hasProfessionalRole('PHOTOGRAPHER');
+    final showOrganizer =
+        event != null && !event.isMaster && _hasProfessionalRole('ORGANIZER');
+    var nextProfessionalTab = 2;
+    final photographerTabIndex =
+        showPhotographer ? nextProfessionalTab++ : null;
+    final organizerTabIndex = showOrganizer ? nextProfessionalTab++ : null;
+    final tournamentTabIndex =
+        _tournamentEnabled ? nextProfessionalTab++ : null;
+    final secretSantaTabIndex =
+        _secretSantaEnabled ? nextProfessionalTab : null;
+
     final galleryController = _galleryController;
     if (galleryController == null) return const SizedBox.shrink();
 
@@ -325,6 +373,8 @@ class _EventDetailPageState extends State<EventDetailPage> {
               tabIndex: _tabIndex,
               tournamentEnabled: _tournamentEnabled,
               secretSantaEnabled: _secretSantaEnabled,
+              photographerEnabled: showPhotographer,
+              organizerEnabled: showOrganizer,
             )
                 ? AnimatedPadding(
                     duration: const Duration(milliseconds: 200),
@@ -537,8 +587,10 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                           setState(() => _tabIndex = i),
                                       showTournament: _tournamentEnabled,
                                       showSecretSanta: _secretSantaEnabled,
-                                      secretSantaIndex:
-                                          _tournamentEnabled ? 3 : 2,
+                                      showPhotographer: showPhotographer,
+                                      showOrganizer: showOrganizer,
+                                      tournamentIndex: tournamentTabIndex,
+                                      secretSantaIndex: secretSantaTabIndex,
                                       galleryKey: TutorialKeys.eventTabGallery,
                                       detailsKey: TutorialKeys.eventTabDetails,
                                     ),
@@ -574,52 +626,83 @@ class _EventDetailPageState extends State<EventDetailPage> {
                                           });
                                         },
                                       )
-                                    : _tabIndex == 2 && _tournamentEnabled
-                                        ? TournamentTabPage(
+                                    : showPhotographer &&
+                                            _tabIndex == photographerTabIndex
+                                        ? EventProfessionalsTab(
                                             key: ValueKey(
-                                                'tournament:${widget.eventId}'),
-                                            eventId: widget.eventId,
+                                                'event-photographers:${widget.eventId}'),
+                                            professionals: _eventProfessionals,
+                                            role: 'PHOTOGRAPHER',
                                           )
-                                        : _secretSantaEnabled &&
-                                                _tabIndex ==
-                                                    (_tournamentEnabled ? 3 : 2)
-                                            ? SecretSantaTabPage(
+                                        : showOrganizer &&
+                                                _tabIndex == organizerTabIndex
+                                            ? EventProfessionalsTab(
                                                 key: ValueKey(
-                                                    'secret-santa:${widget.eventId}:${auth.user?.userId}'),
-                                                eventId: widget.eventId,
-                                                ownerId: event.ownerId,
-                                                currentUserId:
-                                                    auth.user?.userId ?? '',
+                                                    'event-organizers:${widget.eventId}'),
+                                                professionals:
+                                                    _eventProfessionals,
+                                                role: 'ORGANIZER',
                                               )
-                                            : Padding(
-                                                padding: EdgeInsets.symmetric(
-                                                    horizontal:
-                                                        horizontalPadding),
-                                                child: _DetailsTab(
-                                                  eventId: event.id,
-                                                  reloadComplements:
-                                                      (enabled) =>
-                                                          _loadEventComplements(
-                                                    tournamentEnabledHint:
-                                                        enabled,
-                                                  ),
-                                                  coverKey: event.coverKey,
-                                                  title: event.title,
-                                                  eventType: event.objective,
-                                                  startAt: event.startAt,
-                                                  endAt: event.endAt,
-                                                  location: event.location,
-                                                  frameIds: event.frameIds,
-                                                  isOwner: auth.user?.userId ==
-                                                      event.ownerId,
-                                                  allowGuestInvites:
-                                                      event.allowGuestInvites,
-                                                  isMaster: event.isMaster,
-                                                  inviteLinkEnabled:
-                                                      event.inviteLinkEnabled,
-                                                  eventCode: event.eventCode,
-                                                ),
-                                              ),
+                                            : tournamentTabIndex != null &&
+                                                    _tabIndex ==
+                                                        tournamentTabIndex
+                                                ? TournamentTabPage(
+                                                    key: ValueKey(
+                                                        'tournament:${widget.eventId}'),
+                                                    eventId: widget.eventId,
+                                                  )
+                                                : secretSantaTabIndex != null &&
+                                                        _tabIndex ==
+                                                            secretSantaTabIndex
+                                                    ? SecretSantaTabPage(
+                                                        key: ValueKey(
+                                                            'secret-santa:${widget.eventId}:${auth.user?.userId}'),
+                                                        eventId: widget.eventId,
+                                                        ownerId: event.ownerId,
+                                                        currentUserId:
+                                                            auth.user?.userId ??
+                                                                '',
+                                                      )
+                                                    : Padding(
+                                                        padding: EdgeInsets
+                                                            .symmetric(
+                                                                horizontal:
+                                                                    horizontalPadding),
+                                                        child: _DetailsTab(
+                                                          eventId: event.id,
+                                                          reloadComplements:
+                                                              (enabled) =>
+                                                                  _loadEventComplements(
+                                                            tournamentEnabledHint:
+                                                                enabled,
+                                                          ),
+                                                          coverKey:
+                                                              event.coverKey,
+                                                          title: event.title,
+                                                          eventType:
+                                                              event.objective,
+                                                          startAt:
+                                                              event.startAt,
+                                                          endAt: event.endAt,
+                                                          location:
+                                                              event.location,
+                                                          frameIds:
+                                                              event.frameIds,
+                                                          isOwner: auth.user
+                                                                  ?.userId ==
+                                                              event.ownerId,
+                                                          onProfessionalsChanged:
+                                                              _loadEventProfessionals,
+                                                          allowGuestInvites: event
+                                                              .allowGuestInvites,
+                                                          isMaster:
+                                                              event.isMaster,
+                                                          inviteLinkEnabled: event
+                                                              .inviteLinkEnabled,
+                                                          eventCode:
+                                                              event.eventCode,
+                                                        ),
+                                                      ),
                               ),
                             ),
                           ],
@@ -2076,6 +2159,7 @@ class _GalleryTabState extends State<_GalleryTab> {
                                 top: 6,
                                 child: OfficialPhotoStar(
                                   ownerName: item?.ownerName,
+                                  photoOrigin: item?.photoOrigin,
                                 ),
                               ),
                               if (isLocalPending)
@@ -2637,6 +2721,7 @@ class _DetailsTab extends StatefulWidget {
   final bool isMaster;
   final bool inviteLinkEnabled;
   final String? eventCode;
+  final Future<void> Function()? onProfessionalsChanged;
 
   const _DetailsTab({
     required this.eventId,
@@ -2653,6 +2738,7 @@ class _DetailsTab extends StatefulWidget {
     this.isMaster = false,
     required this.inviteLinkEnabled,
     this.eventCode,
+    this.onProfessionalsChanged,
   });
 
   @override
@@ -2694,12 +2780,26 @@ class _DetailsTabState extends State<_DetailsTab> {
     }
   }
 
-  Future<XFile> _downloadQrToXFile(String url) async {
-    final response = await Dio().get<List<int>>(
-      url,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    final bytes = Uint8List.fromList(response.data ?? const <int>[]);
+  Future<XFile> _downloadQrToXFile(String? url, {String? fallbackCode}) async {
+    Uint8List bytes;
+    if (url == null || url.isEmpty) {
+      if (fallbackCode == null || fallbackCode.isEmpty) {
+        throw StateError('Event QR is unavailable');
+      }
+      final data = await QrPainter(
+        data: fallbackCode,
+        version: QrVersions.auto,
+        errorCorrectionLevel: QrErrorCorrectLevel.Q,
+      ).toImageData(1024, format: ui.ImageByteFormat.png);
+      if (data == null) throw StateError('Could not render event QR');
+      bytes = data.buffer.asUint8List();
+    } else {
+      final response = await Dio().get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      bytes = Uint8List.fromList(response.data ?? const <int>[]);
+    }
     if (bytes.length < 8 ||
         bytes[0] != 0x89 ||
         bytes[1] != 0x50 ||
@@ -2738,9 +2838,21 @@ class _DetailsTabState extends State<_DetailsTab> {
 
   Future<EventQrInfo> _loadQr() {
     final repo = context.read<EventsRepository>();
-    return widget.isOwner
-        ? repo.ensureEventQr(widget.eventId)
-        : repo.getEventQr(widget.eventId);
+    return (widget.isOwner
+            ? repo.ensureEventQr(widget.eventId)
+            : repo.getEventQr(widget.eventId))
+        .catchError((Object error) {
+      final code = widget.eventCode?.trim();
+      if (code != null && code.isNotEmpty) {
+        return const EventQrInfo(
+          urlLarge: '',
+          urlSmall: null,
+          urlLatest: '',
+          hash: null,
+        );
+      }
+      throw error;
+    });
   }
 
   void _refreshFrameNames() {
@@ -3185,6 +3297,37 @@ class _DetailsTabState extends State<_DetailsTab> {
           ],
         ),
         const SizedBox(height: 14),
+        if (!widget.isMaster)
+          EventDetailSectionCard(
+            title: 'Fotógrafos y organizadores',
+            children: [
+              const Text(
+                'Asocia perfiles profesionales para que los asistentes puedan consultar su vitrina.',
+              ),
+              if (widget.isOwner) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final changed = await Navigator.of(context)
+                          .push<bool>(MaterialPageRoute(
+                        builder: (_) => EventProfessionalsManagerPage(
+                          eventId: widget.eventId,
+                        ),
+                      ));
+                      if (changed == true) {
+                        await widget.onProfessionalsChanged?.call();
+                      }
+                    },
+                    icon: const Icon(Icons.business_center_outlined),
+                    label: const Text('Administrar perfiles del evento'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        if (!widget.isMaster) const SizedBox(height: 14),
         EventDetailSectionCard(
           title: t.translate(
             'event_detail.section_frames',
@@ -3310,7 +3453,10 @@ class _DetailsTabState extends State<_DetailsTab> {
                       });
                       final qrUrl =
                           qr.urlLarge.isNotEmpty ? qr.urlLarge : qr.urlLatest;
-                      final file = await _downloadQrToXFile(qrUrl);
+                      final file = await _downloadQrToXFile(
+                        qrUrl,
+                        fallbackCode: widget.eventCode,
+                      );
                       await Share.shareXFiles([file],
                           sharePositionOrigin: origin);
                     } catch (error, stackTrace) {
@@ -3476,9 +3622,12 @@ class _DetailsTabState extends State<_DetailsTab> {
                             final qr = snapQr.data;
                             if (snapQr.hasError ||
                                 qr == null ||
-                                qr.urlLatest.isEmpty) {
+                                (qr.urlLatest.isEmpty &&
+                                    (widget.eventCode == null ||
+                                        widget.eventCode!.isEmpty))) {
                               return const SizedBox.shrink();
                             }
+                            final localCodeQr = qr.urlLatest.isEmpty;
                             final previewUrl = qr.urlSmall ?? qr.urlLatest;
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -3505,15 +3654,20 @@ class _DetailsTabState extends State<_DetailsTab> {
                                       height: 200,
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(4),
-                                        child: Image.network(
-                                          previewUrl,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (_, __, ___) =>
-                                              const SizedBox(
-                                            width: 160,
-                                            height: 200,
-                                          ),
-                                        ),
+                                        child: localCodeQr
+                                            ? QrImageView(
+                                                data: widget.eventCode!,
+                                                size: 160,
+                                              )
+                                            : Image.network(
+                                                previewUrl,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const SizedBox(
+                                                  width: 160,
+                                                  height: 200,
+                                                ),
+                                              ),
                                       ),
                                     ),
                                     const SizedBox(width: 12),
@@ -3563,15 +3717,24 @@ class _DetailsTabState extends State<_DetailsTab> {
                                                     context: context,
                                                     builder: (_) => Dialog(
                                                       child: InteractiveViewer(
-                                                        child: Image.network(
-                                                            qr.urlLarge
-                                                                    .isNotEmpty
-                                                                ? qr.urlLarge
-                                                                : qr.urlLatest,
-                                                            fit: BoxFit.contain,
-                                                            errorBuilder: (_,
-                                                                    __, ___) =>
-                                                                const SizedBox()),
+                                                        child: localCodeQr
+                                                            ? QrImageView(
+                                                                data: widget
+                                                                    .eventCode!,
+                                                                size: 400,
+                                                              )
+                                                            : Image.network(
+                                                                qr.urlLarge
+                                                                        .isNotEmpty
+                                                                    ? qr.urlLarge
+                                                                    : qr.urlLatest,
+                                                                fit: BoxFit
+                                                                    .contain,
+                                                                errorBuilder: (_,
+                                                                        __,
+                                                                        ___) =>
+                                                                    const SizedBox(),
+                                                              ),
                                                       ),
                                                     ),
                                                   );

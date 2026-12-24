@@ -27,4 +27,9 @@ void main() {
       isNull,
     );
   });
+
+  test('parses a six digit event code for join-by-code', () {
+    expect(EventInviteQrPayload.tryParseEventCode(' 123456 '), '123456');
+    expect(EventInviteQrPayload.tryParseEventCode('event-123'), isNull);
+  });
 }

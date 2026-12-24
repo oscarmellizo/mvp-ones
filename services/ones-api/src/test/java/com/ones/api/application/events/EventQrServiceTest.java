@@ -23,7 +23,7 @@ import com.ones.api.application.events.invitelink.EventInviteLinkTokenService;
 class EventQrServiceTest {
 
     @Test
-    void generatedPosterKeepsTheSignedInviteUrlScannable() throws Exception {
+    void generatedPosterEncodesTheEventCodeForTheInAppJoinFlow() throws Exception {
         EventInviteLinkTokenService tokenService = mock(EventInviteLinkTokenService.class);
         when(tokenService.signatureForEventId("event-123")).thenReturn("signature-456");
         EventQrService service = new EventQrService(
@@ -34,13 +34,8 @@ class EventQrServiceTest {
                 "https://appdev.ones.events/",
                 "photos-bucket");
 
-        String inviteUrl = service.buildInviteUrl("event-123");
-        assertEquals(
-                "https://appdev.ones.events/event-invite?eventId=event-123&sig=signature-456",
-                inviteUrl);
-
         byte[] png = EventQrService.renderQrPng(
-                inviteUrl, "Birthday celebration", "123456", 256);
+                "123456", "Birthday celebration", "123456", 256);
         BufferedImage poster = ImageIO.read(new ByteArrayInputStream(png));
 
         assertEquals(256, poster.getWidth());
@@ -48,29 +43,28 @@ class EventQrServiceTest {
         BufferedImage qrArea = poster.getSubimage(0, 0, 256, 256);
         var source = new BufferedImageLuminanceSource(qrArea);
         var bitmap = new BinaryBitmap(new HybridBinarizer(source));
-        assertEquals(inviteUrl, new MultiFormatReader().decode(bitmap).getText());
+        assertEquals("123456", new MultiFormatReader().decode(bitmap).getText());
     }
 
     @Test
     void posterAndContentHashChangeWhenEventMetadataChanges() {
-        String inviteUrl = "https://appdev.ones.events/event-invite"
-                + "?eventId=event-123&sig=signature-456";
+        String payload = "123456";
         byte[] first = EventQrService.renderQrPng(
-                inviteUrl, "Birthday celebration", "123456", 256);
+                payload, "Birthday celebration", "123456", 256);
         byte[] changedTitle = EventQrService.renderQrPng(
-                inviteUrl, "Family reunion", "123456", 256);
+                payload, "Family reunion", "123456", 256);
         byte[] changedCode = EventQrService.renderQrPng(
-                inviteUrl, "Birthday celebration", "654321", 256);
+                "654321", "Birthday celebration", "654321", 256);
 
         assertFalse(Arrays.equals(first, changedTitle));
         assertFalse(Arrays.equals(first, changedCode));
         assertFalse(EventQrService.qrContentHash(
-                inviteUrl, "Birthday celebration", "123456").equals(
+                payload, "Birthday celebration", "123456").equals(
                 EventQrService.qrContentHash(
-                        inviteUrl, "Family reunion", "123456")));
+                        payload, "Family reunion", "123456")));
         assertFalse(EventQrService.qrContentHash(
-                inviteUrl, "Birthday celebration", "123456").equals(
+                payload, "Birthday celebration", "123456").equals(
                 EventQrService.qrContentHash(
-                        inviteUrl, "Birthday celebration", "654321")));
+                        "654321", "Birthday celebration", "654321")));
     }
 }

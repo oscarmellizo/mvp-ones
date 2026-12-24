@@ -8,6 +8,34 @@ import 'package:provider/provider.dart';
 class _Translations extends Mock implements TranslationsService {}
 
 void main() {
+  testWidgets('collection photo import does not offer event-only ZIP batches',
+      (tester) async {
+    final translations = _Translations();
+    when(
+      () => translations.translate(
+        any(),
+        fallback: any(named: 'fallback'),
+      ),
+    ).thenAnswer(
+      (invocation) =>
+          invocation.namedArguments[#fallback] as String? ??
+          invocation.positionalArguments.first as String,
+    );
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<TranslationsService>.value(
+        value: translations,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: PhotoImportMobileSheet(eventId: 'COLLECTION#collection-1'),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Importar ZIP'), findsNothing);
+  });
+
   testWidgets(
     'iOS photo import offers Photos and Files pickers',
     (tester) async {
